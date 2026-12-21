@@ -38,7 +38,7 @@ MANIFEST = {
         "dir": "qwen-image-2.1",
         "min_gb": 25,
         "entries": [
-            {"ms": "Qwen/Qwen-Image-2.1", "hf": "Qwen/Qwen-Image-2.1",
+            {"ms": "Qwen/Qwen-Image-2.1", "hf": "Qwen/Qwen-Image-2.1", "min_gb": 24,
              "note": "HF 已核实（SGLang cookbook）；ModelScope 镜像 id 待核实，命令会自动尝试"},
         ],
     },
@@ -54,16 +54,16 @@ MANIFEST = {
         "min_gb": 5,
         "entries": [
             {"ms": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice", "hf": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
-             "sub": "custom", "note": "预置音色（Cherry 等）；魔搭镜像已核实"},
+             "sub": "custom", "min_gb": 3, "note": "预置音色（Cherry 等）；魔搭镜像已核实"},
             {"ms": "Qwen/Qwen3-TTS-12Hz-1.7B-Base", "hf": "Qwen/Qwen3-TTS-12Hz-1.7B-Base",
-             "sub": "base", "note": "克隆（ref_audio+ref_text）；魔搭镜像已核实"},
+             "sub": "base", "min_gb": 3, "note": "克隆（ref_audio+ref_text）；魔搭镜像已核实"},
         ],
     },
     "music3": {
         "dir": "minimax-music3",
         "min_gb": 50,
         "entries": [
-            {"ms": "MiniMax/MiniMax-Music3", "hf": "MiniMaxAI/MiniMax-Music3",
+            {"ms": "MiniMax/MiniMax-Music3", "hf": "MiniMaxAI/MiniMax-Music3", "min_gb": 45,
              "note": "两边均已核实存在；ModelScope 优先（HF CDN 在国内不稳）"},
         ],
     },
@@ -71,7 +71,7 @@ MANIFEST = {
         "dir": "minimax-h3-comfy",
         "min_gb": 30,
         "entries": [
-            {"hf": "Comfy-Org/MiniMax-H3",
+            {"ms": "Comfy-Org/MiniMax-H3", "hf": "Comfy-Org/MiniMax-H3", "min_gb": 40,
              "files": ["diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
                         "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
                         "vae/minimax_h3_video_vae_fp16.safetensors",
@@ -104,7 +104,11 @@ def _run(cmd: list[str]) -> bool:
 
 
 def dir_total(dirpath: Path) -> int:
-    return sum(f.stat().st_size for f in dirpath.rglob("*") if f.is_file()) if dirpath.exists() else 0
+    if not dirpath.exists():
+        return 0
+    # .incomplete/.tmp 是断点续传的半成品，不能计入"已下载"体积
+    return sum(f.stat().st_size for f in dirpath.rglob("*")
+               if f.is_file() and not f.name.endswith((".incomplete", ".tmp", ".part")))
 
 
 def download_entry(entry: dict, root: Path) -> tuple[bool, str]:
@@ -117,9 +121,10 @@ def download_entry(entry: dict, root: Path) -> tuple[bool, str]:
             if not _fetch_file(entry, fn, dest):
                 ok_all = False
         return ok_all, str(dest)
-    # 已下载判定要设下限：上次失败留下的 config/索引残留只有 KB~MB 量级，
-    # 不能让它们把整组标记成"已完成"（tts 组曾因此 0.0GB 假成功→FAIL）
-    if dir_total(dest) > 1_000_000_000:
+    # "已下载"判定：条目声明了 min_gb 才走快速通道，且必须 ≥ 期望体积才算完
+    # ——半成品/残留一律放行给下载器去续传补齐（images 曾被 .incomplete 骗过）
+    expected = entry.get("min_gb")
+    if expected and dir_total(dest) >= int(expected * 2**30):
         return True, str(dest)
     ms, hf = entry.get("ms"), entry.get("hf")
     if ms and shutil.which("modelscope", path=_ENV["PATH"]) and _run(["modelscope", "download", "--model", ms, "--local_dir", str(dest)]):
@@ -141,10 +146,14 @@ def _fetch_file(entry: dict, fn: str, dest: Path) -> bool:
     if target.exists() and target.stat().st_size > 1_000_000:
         print(f"SKIP {fn}（已存在）", flush=True)
         return True
-    # Comfy-Org 的文件放在仓库子目录里，直接按名匹配抓取：
+    # 魔搭单文件优先（机房里最稳最快），失败再走 hf（Xet 后端需 HF_HUB_DISABLE_XET=1）
+    ms = entry.get("ms")
+    if ms and shutil.which("modelscope", path=_ENV["PATH"]) and \
+       _run(["modelscope", "download", "--model", ms, fn, "--local_dir", str(dest)]) and \
+       target.exists() and target.stat().st_size > 1_000_000:
+        return True
     ok = _run(["hf", "download", entry["hf"], fn, "--local-dir", str(dest)])
     if not ok:
-        # hf CLI 支持仓库内相对路径模糊匹配失败时，退回整仓下载（体积大，慎用）
         print(f"WARN {fn} 单文件下载失败；如目录仍缺该文件，请到 {entry['hf']} 页面核对其实际路径", flush=True)
     return target.exists() and target.stat().st_size > 1_000_000
 

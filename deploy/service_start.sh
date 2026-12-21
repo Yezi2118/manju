@@ -69,10 +69,10 @@ start_h3() {  # 单卡块级 offload 档（官方 recipe）；需 ffmpeg 与大�
 start_tts() {
   start_bg tts-custom "$VENV/omni" tts-custom.log -- "$VENV/omni/bin/vllm" serve \
     "$TTS_CUSTOM" --omni --host 127.0.0.1 --port 9103 --trust-remote-code \
-    --stage-overrides '{"0":{"enforce_eager":true},"1":{"enforce_eager":true}}'
+    --stage-overrides '{"0":{"enforce_eager":true,"gpu_memory_utilization":0.2},"1":{"enforce_eager":true,"gpu_memory_utilization":0.2}}'
   start_bg tts-base "$VENV/omni" tts-base.log -- "$VENV/omni/bin/vllm" serve \
     "$TTS_BASE_DIR" --omni --host 127.0.0.1 --port 9105 --trust-remote-code \
-    --stage-overrides '{"0":{"enforce_eager":true},"1":{"enforce_eager":true}}'
+    --stage-overrides '{"0":{"enforce_eager":true,"gpu_memory_utilization":0.2},"1":{"enforce_eager":true,"gpu_memory_utilization":0.2}}'
 }
 start_music() {
   start_bg music "$VENV/music" music.log -- "$VENV/music/bin/python" -m sglang_omni.launch_server \

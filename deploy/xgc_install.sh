@@ -85,7 +85,7 @@ venv_install gateway "fastapi" "uvicorn[standard]" "httpx"
 # 出图：SGLang-Diffusion。官方路线 = nightly docker 或源码安装；
 # 此处用 PyPI 的 sglang 带 diffusion 附加件，规格待现场按官方安装指南校正。
 SGLANG_SPEC="${SGLANG_SPEC:-sglang[diffusion] --prerelease=allow}"
-venv_install images $SGLANG_SPEC
+venv_install images $SGLANG_SPEC ninja
 
 # 出视频 + 配音：vLLM-Omni（同一套环境跑两个 TTS 变体与 H3）
 VLLM_OMNI_SPEC="${VLLM_OMNI_SPEC:-vllm-omni @ git+https://github.com/vllm-project/vllm-omni.git}"
