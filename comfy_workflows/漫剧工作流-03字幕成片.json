@@ -1,0 +1,570 @@
+{
+  "id": "9c98448d-364c-4d37-8e92-de8e5f4b6862",
+  "revision": 0,
+  "last_node_id": 6,
+  "last_link_id": 4,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "DramaBuildSRT",
+      "pos": [
+        40,
+        80
+      ],
+      "size": [
+        430,
+        319.984375
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "csv_path",
+          "name": "csv_path",
+          "type": "STRING",
+          "widget": {
+            "name": "csv_path"
+          }
+        },
+        {
+          "localized_name": "voices_dir",
+          "name": "voices_dir",
+          "type": "STRING",
+          "widget": {
+            "name": "voices_dir"
+          }
+        },
+        {
+          "localized_name": "out_srt",
+          "name": "out_srt",
+          "type": "STRING",
+          "widget": {
+            "name": "out_srt"
+          }
+        },
+        {
+          "localized_name": "pad",
+          "name": "pad",
+          "type": "FLOAT",
+          "widget": {
+            "name": "pad"
+          }
+        },
+        {
+          "localized_name": "cps",
+          "name": "cps",
+          "type": "FLOAT",
+          "widget": {
+            "name": "cps"
+          }
+        },
+        {
+          "localized_name": "chars_per_line",
+          "name": "chars_per_line",
+          "type": "INT",
+          "widget": {
+            "name": "chars_per_line"
+          }
+        },
+        {
+          "localized_name": "ffmpeg",
+          "name": "ffmpeg",
+          "type": "STRING",
+          "widget": {
+            "name": "ffmpeg"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "srt_path",
+          "name": "srt_path",
+          "type": "STRING",
+          "slot_index": 0,
+          "links": [
+            1
+          ]
+        },
+        {
+          "localized_name": "info",
+          "name": "info",
+          "type": "STRING",
+          "slot_index": 1,
+          "links": [
+            2
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "DramaBuildSRT"
+      },
+      "widgets_values": [
+        "C:/Users/13905/Desktop/AI漫剧工具/output/我的漫剧/分镜表.csv",
+        "C:/Users/13905/Desktop/AI漫剧工具/output/我的漫剧/voices",
+        "C:/Users/13905/Desktop/AI漫剧工具/output/我的漫剧/字幕.srt",
+        0.4,
+        4.5,
+        16,
+        ""
+      ]
+    },
+    {
+      "id": 2,
+      "type": "DramaComposeEpisode",
+      "pos": [
+        540,
+        80
+      ],
+      "size": [
+        460,
+        560
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "csv_path",
+          "name": "csv_path",
+          "type": "STRING",
+          "widget": {
+            "name": "csv_path"
+          }
+        },
+        {
+          "localized_name": "shots_dir",
+          "name": "shots_dir",
+          "type": "STRING",
+          "widget": {
+            "name": "shots_dir"
+          }
+        },
+        {
+          "localized_name": "voices_dir",
+          "name": "voices_dir",
+          "type": "STRING",
+          "widget": {
+            "name": "voices_dir"
+          }
+        },
+        {
+          "localized_name": "out_path",
+          "name": "out_path",
+          "type": "STRING",
+          "widget": {
+            "name": "out_path"
+          }
+        },
+        {
+          "localized_name": "size",
+          "name": "size",
+          "type": "COMBO",
+          "widget": {
+            "name": "size"
+          }
+        },
+        {
+          "localized_name": "fps",
+          "name": "fps",
+          "type": "INT",
+          "widget": {
+            "name": "fps"
+          }
+        },
+        {
+          "localized_name": "camera",
+          "name": "camera",
+          "type": "COMBO",
+          "widget": {
+            "name": "camera"
+          }
+        },
+        {
+          "localized_name": "subs",
+          "name": "subs",
+          "type": "COMBO",
+          "widget": {
+            "name": "subs"
+          }
+        },
+        {
+          "localized_name": "bgm",
+          "name": "bgm",
+          "type": "STRING",
+          "widget": {
+            "name": "bgm"
+          }
+        },
+        {
+          "localized_name": "bgm_volume",
+          "name": "bgm_volume",
+          "type": "FLOAT",
+          "widget": {
+            "name": "bgm_volume"
+          }
+        },
+        {
+          "localized_name": "pad",
+          "name": "pad",
+          "type": "FLOAT",
+          "widget": {
+            "name": "pad"
+          }
+        },
+        {
+          "localized_name": "ffmpeg",
+          "name": "ffmpeg",
+          "type": "STRING",
+          "widget": {
+            "name": "ffmpeg"
+          }
+        },
+        {
+          "localized_name": "dry_run",
+          "name": "dry_run",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "dry_run"
+          }
+        },
+        {
+          "localized_name": "srt_path",
+          "name": "srt_path",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "srt_path"
+          },
+          "link": 1
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "video_path",
+          "name": "video_path",
+          "type": "STRING",
+          "slot_index": 0,
+          "links": []
+        },
+        {
+          "localized_name": "info",
+          "name": "info",
+          "type": "STRING",
+          "slot_index": 1,
+          "links": [
+            3
+          ]
+        }
+      ],
+      "title": "合成成片：运镜＋配音＋烧字幕，一条命令出 mp4",
+      "properties": {
+        "Node name for S&R": "DramaComposeEpisode"
+      },
+      "widgets_values": [
+        "C:/Users/13905/Desktop/AI漫剧工具/output/我的漫剧/分镜表.csv",
+        "E:/ComfyUI-aki/ComfyUI-aki-v3.2/ComfyUI/output/漫剧/我的漫剧/shots",
+        "C:/Users/13905/Desktop/AI漫剧工具/output/我的漫剧/voices",
+        "C:/Users/13905/Desktop/AI漫剧工具/output/我的漫剧/成片.mp4",
+        "竖屏 1080x1920",
+        30,
+        "交替",
+        "烧录字幕",
+        "",
+        0.15,
+        0.4,
+        "",
+        false,
+        ""
+      ]
+    },
+    {
+      "id": 3,
+      "type": "DramaShowText",
+      "pos": [
+        560,
+        680
+      ],
+      "size": [
+        430,
+        220
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          },
+          "link": 2
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "DramaShowText"
+      },
+      "widgets_values": [
+        ""
+      ]
+    },
+    {
+      "id": 4,
+      "type": "DramaShowText",
+      "pos": [
+        1050,
+        680
+      ],
+      "size": [
+        430,
+        220
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          },
+          "link": 3
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "DramaShowText"
+      },
+      "widgets_values": [
+        ""
+      ]
+    },
+    {
+      "id": 5,
+      "type": "DramaVoiceAll",
+      "pos": [
+        40,
+        470
+      ],
+      "size": [
+        430,
+        420
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "csv_path",
+          "name": "csv_path",
+          "type": "STRING",
+          "widget": {
+            "name": "csv_path"
+          }
+        },
+        {
+          "localized_name": "out_dir",
+          "name": "out_dir",
+          "type": "STRING",
+          "widget": {
+            "name": "out_dir"
+          }
+        },
+        {
+          "localized_name": "backend",
+          "name": "backend",
+          "type": "COMBO",
+          "widget": {
+            "name": "backend"
+          }
+        },
+        {
+          "localized_name": "voice",
+          "name": "voice",
+          "type": "COMBO",
+          "widget": {
+            "name": "voice"
+          }
+        },
+        {
+          "localized_name": "rate",
+          "name": "rate",
+          "type": "INT",
+          "widget": {
+            "name": "rate"
+          }
+        },
+        {
+          "localized_name": "only_missing",
+          "name": "only_missing",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "only_missing"
+          }
+        },
+        {
+          "localized_name": "limit",
+          "name": "limit",
+          "type": "INT",
+          "widget": {
+            "name": "limit"
+          }
+        },
+        {
+          "localized_name": "continue_on_error",
+          "name": "continue_on_error",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "continue_on_error"
+          }
+        },
+        {
+          "localized_name": "dry_run",
+          "name": "dry_run",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "dry_run"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "voices_dir",
+          "name": "voices_dir",
+          "type": "STRING",
+          "slot_index": 0,
+          "links": []
+        },
+        {
+          "localized_name": "manifest",
+          "name": "manifest",
+          "type": "STRING",
+          "slot_index": 1,
+          "links": []
+        },
+        {
+          "localized_name": "info",
+          "name": "info",
+          "type": "STRING",
+          "slot_index": 2,
+          "links": [
+            4
+          ]
+        },
+        {
+          "localized_name": "done",
+          "name": "done",
+          "type": "INT",
+          "slot_index": 3,
+          "links": []
+        },
+        {
+          "localized_name": "failed",
+          "name": "failed",
+          "type": "INT",
+          "slot_index": 4,
+          "links": []
+        }
+      ],
+      "title": "整集配音：照分镜表把所有有台词的镜头一次配完（先跑这步，再出字幕）",
+      "properties": {
+        "Node name for S&R": "DramaVoiceAll"
+      },
+      "widgets_values": [
+        "C:/Users/13905/Desktop/AI漫剧工具/output/我的漫剧/分镜表.csv",
+        "C:/Users/13905/Desktop/AI漫剧工具/output/我的漫剧/voices",
+        "自动",
+        "慧慧·女声（离线SAPI）",
+        0,
+        true,
+        0,
+        true,
+        false
+      ]
+    },
+    {
+      "id": 6,
+      "type": "DramaShowText",
+      "pos": [
+        540,
+        470
+      ],
+      "size": [
+        430,
+        170
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          },
+          "link": 4
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "DramaShowText"
+      },
+      "widgets_values": [
+        ""
+      ]
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      0,
+      2,
+      13,
+      "STRING"
+    ],
+    [
+      2,
+      1,
+      1,
+      3,
+      0,
+      "STRING"
+    ],
+    [
+      3,
+      2,
+      1,
+      4,
+      0,
+      "STRING"
+    ],
+    [
+      4,
+      5,
+      2,
+      6,
+      0,
+      "STRING"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.5755968380888936,
+      "offset": [
+        516.2672811059906,
+        104.99999999999989
+      ]
+    }
+  },
+  "version": 0.4
+}

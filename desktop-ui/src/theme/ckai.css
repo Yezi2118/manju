@@ -1,0 +1,464 @@
+/* ══════════════════════════════════════════════════════════════════
+   创客AI 对齐设计层（单一来源）
+
+   ⚠️ 为什么单独一个文件：
+     此前「创客式 chrome」是分四次追加到 skins.css 里的
+     （创客式 chrome / continue / maker-pixel densify …），
+     彼此覆盖、`!important` 互相打架，还夹了一条硬编码 `#1664ff`。
+     这个文件把「密度 / 行高 / 圆角 / 分隔线 / 底栏节奏」收拢成**一套值**，
+     以后要调只改顶部这几个变量。
+
+   ★ 参照物：创客AI 1.7.2（Element Plus）。
+     它真正的设计特征不是配色，是**密度**：
+       · 控件高 28px（Semi 默认 32）、行内小按钮 22px
+       · 正文 13px、表格与统计行 12px、角标 11px
+       · 圆角 4px（业务层 5px），分隔线一律 1px
+       · 三段横带：项目条 → 参数条 → 表格头，每段都不是卡片
+     配色仍走本项目皮肤体系（semi token），不搬 Element 的蓝/绿/红。
+
+   ⚠️ 红线不变：颜色只用 var(--semi-color-*)。
+   ══════════════════════════════════════════════════════════════════ */
+
+:root {
+  /* 控件与文字规格 */
+  --ck-h: 28px;
+  --ck-h-sm: 22px;
+  --ck-h-xs: 20px;
+  --ck-r: 4px;
+  --ck-fs: 13px;
+  --ck-fs-sm: 12px;
+  --ck-fs-xs: 11px;
+
+  /* 横带高度 */
+  --ck-band-h: 40px;
+  --ck-band-h-tight: 34px;
+
+  /* 间距刻度（只有 4 档，避免随手写 7px 之类） */
+  --ck-1: 4px;
+  --ck-2: 8px;
+  --ck-3: 12px;
+  --ck-4: 16px;
+
+  /* 外壳尺寸：顶栏压扁、侧栏收窄 */
+  --drama-topbar-h: 44px;
+  --drama-sider-w: 208px;
+}
+
+/* ══ 1. 外壳：更矮的顶栏、更窄的侧栏 ══════════════════════════════ */
+.drama-topbar {
+  padding: 0 var(--ck-3);
+  gap: var(--ck-2);
+}
+.drama-brand {
+  font-size: 14px;
+  gap: 6px;
+}
+.drama-brand .drama-brand-logo {
+  font-size: 16px;
+}
+.drama-topbar-right {
+  gap: 6px;
+}
+
+.drama-sider .semi-navigation-header {
+  height: 40px;
+  padding: 0 var(--ck-3);
+}
+.drama-sider .semi-navigation-header-text {
+  font-size: 13px;
+  font-weight: 600;
+}
+.drama-sider .semi-navigation-item {
+  /* ⚠️ Semi 原生是 `padding: 8px 12px + line-height: 20px`（内容高 36）。
+     之前这里只把 height 压到 32、却把 line-height 写成 32，
+     上下 8px 内边距还在 ⇒ 内容盒只剩 16px，32px 的行盒被拦腰截断，
+     侧栏文字只剩小半截。压高度必须同时把纵向内边距归零。 */
+  height: 32px;
+  line-height: 20px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  margin: 1px var(--ck-2);
+  border-radius: var(--ck-r);
+}
+.drama-sider .semi-navigation-item-text {
+  font-size: var(--ck-fs-sm);
+  line-height: 20px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.drama-sider .semi-navigation-item .semi-icon-large {
+  font-size: 16px;
+}
+.drama-sider-foot {
+  padding: 6px 10px 8px;
+  font-size: 11px;
+  gap: 6px;
+}
+
+.drama-content {
+  padding: 0 0 calc(var(--drama-actionbar-h) + 12px);
+}
+
+/* ══ 2. 控件密度：推向 28px / 12px / 4px ══════════════════════════ */
+.drama-shell .semi-button {
+  height: var(--ck-h);
+  font-size: var(--ck-fs-sm);
+  border-radius: var(--ck-r);
+  padding-left: 10px;
+  padding-right: 10px;
+}
+.drama-shell .semi-button.size-small,
+.drama-shell .drama-sb .semi-button.size-small {
+  height: var(--ck-h-sm);
+  font-size: var(--ck-fs-xs);
+  padding-left: 8px;
+  padding-right: 8px;
+}
+.drama-shell .semi-input-wrapper,
+.drama-shell .semi-select,
+.drama-shell .semi-input-number {
+  height: var(--ck-h);
+  border-radius: var(--ck-r);
+  font-size: var(--ck-fs-sm);
+}
+.drama-shell .semi-select-selection,
+.drama-shell .semi-select-selection-text {
+  font-size: var(--ck-fs-sm);
+  line-height: calc(var(--ck-h) - 2px);
+}
+.drama-shell .semi-input {
+  font-size: var(--ck-fs-sm);
+}
+.drama-shell .semi-checkbox-wrapper {
+  font-size: var(--ck-fs-sm);
+}
+.drama-shell .semi-checkbox-inner {
+  width: 14px;
+  height: 14px;
+}
+
+/* ══ 3. 分镜台：三段横带 + 表格化行 ══════════════════════════════ */
+
+/* 3.1 整页背景：表格直接坐在底色上，不套卡片 */
+.drama-sb--maker.drama-sb--workbench {
+  padding: 0;
+  background: var(--semi-color-bg-1);
+}
+
+/* 3.2 项目条（退出 · 剧名 · 计数 · 动作簇） */
+.drama-sb-top {
+  background: var(--semi-color-bg-0);
+  border-bottom: 1px solid var(--semi-color-border);
+  padding: 0 var(--ck-3);
+}
+.drama-sb-title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ck-2);
+  min-height: var(--ck-band-h);
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.drama-sb-title-row::-webkit-scrollbar {
+  display: none;
+}
+.drama-sb-ep-title {
+  font-size: var(--ck-fs);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 26ch;
+  margin-right: var(--ck-1);
+}
+.drama-sb-exit {
+  height: var(--ck-h-sm) !important;
+  font-size: var(--ck-fs-xs) !important;
+  padding: 0 8px !important;
+  margin-right: var(--ck-1);
+  border-radius: var(--ck-r) !important;
+}
+
+/* 计数：创客是「灰色括号计数」，不是 badge —— 不占视觉重量 */
+.drama-sb-stat {
+  font-size: var(--ck-fs-xs);
+  color: var(--semi-color-text-2);
+  white-space: nowrap;
+  line-height: 1;
+  padding: 0;
+  background: none;
+  border: none;
+}
+.drama-sb-stat + .drama-sb-stat {
+  margin-left: var(--ck-1);
+}
+
+/* 3.3 参数条 */
+.drama-sb-tools {
+  gap: var(--ck-2);
+  padding: 6px 0;
+  border-bottom: 1px solid var(--semi-color-border);
+}
+.drama-sb-paramstrip {
+  background: var(--semi-color-bg-0) !important;
+  border: none !important;
+  border-bottom: 1px solid var(--semi-color-border) !important;
+  padding: 4px var(--ck-3) !important;
+  gap: var(--ck-3) !important;
+}
+.drama-sb-param {
+  font-size: var(--ck-fs-sm);
+  font-weight: 400;
+}
+.drama-sb-param > span:first-child {
+  font-size: var(--ck-fs-sm);
+  font-weight: 400;
+  min-width: auto;
+}
+
+/* 3.4 表格头：一排「列名 + 全镜操作」，与行同网格 */
+.drama-sb-colhead {
+  min-height: 32px !important;
+  height: 32px;
+  align-items: center;
+  border-radius: 0 !important;
+  background: var(--semi-color-fill-0);
+  border-bottom: 1px solid var(--semi-color-border);
+  padding: 0 var(--ck-2) !important;
+}
+.drama-sb-colhead-cell {
+  font-size: var(--ck-fs-xs);
+  font-weight: 600;
+  color: var(--semi-color-text-1);
+  gap: var(--ck-1);
+  letter-spacing: 0.02em;
+}
+.drama-sb-colhead-ord {
+  font-size: var(--ck-fs-xs);
+  font-weight: 600;
+  color: var(--semi-color-text-1);
+}
+.drama-sb-colhead-dd,
+.drama-sb-colhead-clear {
+  height: 20px !important;
+  font-size: var(--ck-fs-xs) !important;
+  padding: 0 6px !important;
+  border-radius: var(--ck-r) !important;
+}
+
+/* 3.5 行：纸白底 + 细分隔线，去掉卡片阴影和圆角 */
+.drama-sb-shotlist {
+  background: var(--semi-color-bg-0);
+}
+.drama-sc-rowbody {
+  border-bottom: 1px solid var(--semi-color-border) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  margin: 0 !important;
+}
+.drama-sc-rowbody:hover {
+  background: var(--semi-color-fill-0);
+}
+/* 序号轨：细、贴边、无背景块 */
+.drama-sc-ord--dense {
+  background: var(--semi-color-fill-0);
+  border-right: 1px solid var(--semi-color-border);
+  flex: 0 0 46px !important;
+  padding: 4px 2px !important;
+  gap: 2px !important;
+}
+.drama-sc-ord--dense .semi-button {
+  height: 18px !important;
+  font-size: 10px !important;
+  padding: 0 1px !important;
+  border-radius: 2px !important;
+}
+.drama-sc-ord--dense .drama-sc-no {
+  height: 24px !important;
+  font-size: 13px !important;
+  margin: 2px 0 !important;
+  font-weight: 600;
+}
+
+/* 3.6 列内文本：表格里一律 12px，去掉多余行高 */
+.drama-sc-rowbody textarea,
+.drama-sc-rowbody .semi-input {
+  font-size: var(--ck-fs-sm) !important;
+  line-height: 1.5 !important;
+}
+
+/* 3.7 右轨动作簇：竖排小按钮，主操作实心、危险操作描边 */
+.drama-sc-col-ops {
+  background: var(--semi-color-fill-0) !important;
+  border-left: 1px solid var(--semi-color-border);
+  gap: 4px !important;
+  padding: 6px 6px !important;
+}
+.drama-sc-col-ops .semi-button {
+  height: var(--ck-h-sm) !important;
+  font-size: var(--ck-fs-xs) !important;
+  border-radius: var(--ck-r) !important;
+  width: 100%;
+}
+.drama-sb--workbench .drama-sc-col-ops {
+  background: var(--semi-color-fill-0) !important;
+  border-color: var(--semi-color-border) !important;
+}
+
+/* ══ 4. 底栏：单行，右侧动作簇 ═════════════════════════════════ */
+.drama-sb--maker .drama-sb-batch--chuangke {
+  position: sticky;
+  bottom: 0;
+  z-index: 6;
+  padding: 6px var(--ck-3) !important;
+  gap: var(--ck-2) var(--ck-3) !important;
+  background: var(--semi-color-bg-0) !important;
+  border: none !important;
+  border-top: 1px solid var(--semi-color-border) !important;
+  border-radius: 0 !important;
+}
+.drama-sb-batch-label {
+  font-size: var(--ck-fs-sm);
+  font-weight: 600;
+}
+.drama-sb-batch-opts {
+  gap: 4px 12px !important;
+}
+.drama-sb-batch-actions {
+  gap: 6px !important;
+}
+.drama-sb-batch-start {
+  height: var(--ck-h) !important;
+  font-size: var(--ck-fs-sm) !important;
+  padding: 0 18px !important;
+  border-radius: var(--ck-r) 0 0 var(--ck-r) !important;
+}
+.drama-sb-batch-power {
+  width: var(--ck-h) !important;
+  height: var(--ck-h) !important;
+  border-radius: 0 var(--ck-r) var(--ck-r) 0 !important;
+  margin-left: -6px;
+}
+.drama-sb-batch-log {
+  height: var(--ck-h) !important;
+  font-size: var(--ck-fs-sm) !important;
+  border-radius: var(--ck-r) !important;
+}
+.drama-sb-locate {
+  font-size: var(--ck-fs-xs);
+  gap: 4px;
+}
+
+/* ══ 5. 收尾：清掉旧补丁留下的硬编码与无效覆盖 ═══════════════════ */
+/* skins.css 里有一条 `color: #1664ff`（硬编码，违反红线）——
+   同名规则在此覆盖为 token。 */
+.drama-sb--workbench .drama-sb-colhead-sub {
+  color: var(--semi-color-primary);
+}
+
+/* 滚区：让表格成为唯一滚动主体，横带不跟着跑 */
+.drama-sb--maker .drama-sb-shotscroll {
+  min-height: 240px;
+}
+
+/* ══ 6. 资产门闸提示条：三行说明压成一行 ═══════════════════════════ */
+.drama-sb-assetgate {
+  display: flex;
+  align-items: center;
+  gap: var(--ck-2);
+  width: 100%;
+  min-width: 0;
+}
+.drama-sb-assetgate-head {
+  flex: 0 0 auto;
+  font-size: var(--ck-fs-sm);
+  font-weight: 600;
+}
+.drama-sb-assetgate-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--ck-fs-xs);
+  color: var(--semi-color-text-1);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.drama-sb-assetgate-acts {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.drama-sb-assetgate-acts .semi-button {
+  height: var(--ck-h-sm) !important;
+  font-size: var(--ck-fs-xs) !important;
+}
+
+/* 计数里的「缺参考图」标记：只报警，不改计数口径 */
+.drama-sb-stat--warn {
+  color: var(--semi-color-danger) !important;
+  font-weight: 600;
+  cursor: help;
+}
+
+/* ══ 7. 行密度：把每行的「图 + 文本框」压紧一档 ═══════════════════
+   创客AI 的行是「一屏能看三到四镜」的密度；这里按同样思路收：
+   缩略图 132 → 104、上传位 124 → 92、特效列 168 → 132。
+   这些值只作用于 maker 工作台，其他页面的卡片不受影响。 */
+.drama-sb--maker .drama-sc-thumb-sel,
+.drama-sb--maker .drama-sc-thumb-ver {
+  min-height: 104px;
+}
+.drama-sb--maker .drama-sc-droppair {
+  min-height: 92px;
+}
+.drama-sb--maker .drama-sc-dropzone {
+  min-height: 92px;
+  aspect-ratio: auto;
+  padding: 6px;
+  gap: 4px;
+}
+.drama-sb--maker .drama-sc-dropzone .semi-icon,
+.drama-sb--maker .drama-sc-dropzone svg {
+  font-size: 18px;
+}
+.drama-sb--maker .drama-sc-dropzone span {
+  font-size: var(--ck-fs-xs);
+  line-height: 1.35;
+  text-align: center;
+}
+.drama-sb--maker .drama-sc-col-fx {
+  min-height: 132px !important;
+  max-height: 176px;
+}
+.drama-sb--maker .drama-sc-col {
+  min-height: 132px;
+}
+
+/* ══ 8. 顶栏状态 chip：图标和文字贴在一起 ═══════════════════════════
+   Semi 的 `.semi-tag-prefix-icon` 只给 4px padding-right，
+   12px 字下那个服务器图标几乎是压在「云机」「ComfyUI」的头一个字上；
+   再把高度压到 20px 后，上下也挤。这里统一成 22px 高、6px 图文间距，
+   并让 chip 不参与 flex 收缩（否则窄窗口下文字被压成省略号，看着像坏了）。 */
+.drama-topbar-right .semi-tag {
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--ck-r);
+  flex: 0 0 auto;
+}
+.drama-topbar-right .semi-tag-prefix-icon {
+  padding-right: 6px;
+  align-items: center;
+}
+.drama-topbar-right .semi-tag .semi-icon {
+  font-size: 13px;
+  line-height: 1;
+}
+.drama-topbar-right .semi-tag-content {
+  font-size: var(--ck-fs-xs);
+  line-height: 1;
+  align-items: center;
+}

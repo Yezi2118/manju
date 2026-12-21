@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>漫剧桌面端</title>
+<link rel="stylesheet" href="/ui/style.css">
+<script>
+/* 在样式表生效前就把皮肤定下来，避免深色皮肤启动时白闪一下。
+   这一段必须内联、必须在 <link> 之后 —— 外链的 app.js 太晚。
+   优先级：?skin=xxx（临时预览，不落盘） > localStorage > 默认浅色。 */
+(function () {
+  var OK = ['light', 'dark', 'sepia', 'celadon'];
+  var m = /[?&]skin=([a-zA-Z]+)/.exec(location.search);
+  var s = m && OK.indexOf(m[1].toLowerCase()) >= 0 ? m[1].toLowerCase() : null;
+  if (!s) {
+    try { s = localStorage.getItem('drama.skin'); } catch (e) { s = null; }
+  }
+  if (s && OK.indexOf(s) >= 0) document.documentElement.setAttribute('data-skin', s);
+})();
+</script>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">🎬 漫剧桌面端</div>
+  <span class="pill"><i class="dot" id="comfyDot"></i><span id="comfyText">检测中…</span></span>
+  <span class="pill" id="wfPill">工作流 —</span>
+  <span class="spacer"></span>
+  <!-- ⭐ 常驻进度（顶栏）：抽屉默认收起时用户看不到任何百分比，
+       这里吸在顶部，滚到哪都看得见。 -->
+  <span class="pill runp" id="runPill" hidden>
+    <span id="runPillText">执行中</span>
+    <span class="rp-bar"><i id="runPillBar"></i></span>
+    <span class="rp-pct" id="runPillPct">0%</span>
+  </span>
+  <div class="skins" id="skins" title="界面皮肤">
+    <span class="lbl">皮肤</span>
+    <button class="skin-chip" data-skin="light"   title="浅色（默认）"></button>
+    <button class="skin-chip" data-skin="dark"    title="深色"></button>
+    <button class="skin-chip" data-skin="sepia"   title="护眼米黄（长时间读剧本）"></button>
+    <button class="skin-chip" data-skin="celadon" title="青瓷"></button>
+  </div>
+  <button class="ghost" id="btnCheck">工作流自检</button>
+  <button class="ghost" id="btnPreview">本步会跑什么</button>
+</header>
+
+<main>
+  <!-- ══ 模块总览（首屏导航：点哪个模块就滚到哪，解决「一屏看不到全部功能」）══ -->
+  <div class="card modnav" id="modNavCard">
+    <h2><span class="num">◎</span>模块总览
+      <span class="hint">点一下直接跳到对应模块</span></h2>
+    <div class="modnav-grid" id="modNavGrid"></div>
+    <div class="meta" id="modNavHint">按流水线顺序排列：先填剧本 → 拆成分镜 → 逐镜出图 → 配音 → 合成成片。</div>
+  </div>
+
+  <!-- ══ 吸顶快捷条（往下滚动时吸附在顶部，随时可点任意模块）══ -->
+  <nav class="modnav-bar" id="modNavBar" aria-label="模块快捷跳转">
+    <span class="mnb-lbl">跳转</span>
+    <div class="mnb-list" id="modNavBarList"></div>
+  </nav>
+
+  <!-- ══ 剧本输入（放在第一屏最上方：这是整条流水线的起点，
+       之前被压在左列、一屏看不到，用户以为「没有上传剧本的地方」）══ -->
+  <div class="card script-top" id="scriptCard">
+    <h2><span class="num">1</span>剧本 / 小说
+      <span class="hint" id="scriptMeta">0 字</span>
+      <span class="hint">把剧本粘进下面的框，或拖入 .txt / .md 文件，再点左下「▶ 执行：剧本 → 分镜表」生成分镜</span></h2>
+    <div class="script-grid">
+      <div class="file-drop" id="drop">点击选择文件，或把 .txt / .md 拖进来<br>（自动识别 UTF-8 / GBK）</div>
+      <label class="field">
+        <span>原文（可直接粘贴）</span>
+        <textarea class="script" id="script" placeholder="把小说或剧本粘进来。&#10;建议：一次 1~3 章，越具体（人物、场景、冲突）分镜越准。"></textarea>
+      </label>
+    </div>
+    <input type="file" id="file" accept=".txt,.md,.text,text/plain" class="hidden">
+    <div class="row" style="margin-top:10px">
+      <button class="primary" id="btnScriptToShots" title="执行「区一 · 剧本 → 分镜表」：用上面的剧本自动拆成可分镜">▶ 执行：剧本 → 分镜表</button>
+      <button id="btnClearScript">清空</button>
+      <span class="meta" id="scriptHint"></span>
+    </div>
+  </div>
+
+  <!-- ══ 分镜工作台（本项目新增：分镜级可干预 + 单镜重生成）══ -->
+  <div class="shotboard" id="shotboard">
+    <div class="sb-head">
+      <h2><span class="num">★</span>分镜工作台
+        <span class="hint" id="sbCount">0 镜</span></h2>
+      <div class="sb-tools">
+        <button class="ghost" id="sbReload" title="从分镜表重新读取">刷新</button>
+        <button class="ghost" id="sbBatchPaste" title="一次粘贴全部镜头的提示词（每行一镜），批量覆盖">批量粘贴提示词</button>
+        <button class="ghost" id="sbCopyAll" title="把全部镜头的提示词复制出来（每行一镜）">复制全部</button>
+        <button class="ghost" id="sbFromScript" title="执行「区一 · 剧本 → 分镜表」：用上面的剧本重新拆分镜">▶ 剧本 → 分镜</button>
+        <span class="sep"></span>
+        <button class="ghost" id="sbGenAll" title="生成全部未完成的镜">生成全部</button>
+        <button class="ghost" id="sbGenMiss" title="只生成还没有产物的镜">只补缺失</button>
+        <button class="ghost" id="sbCompose" title="用现有产物合成成片（不重新生成画面）">合成成片</button>
+        <button class="ghost" id="sbCheck" title="校验各镜与参考图是否一致（角色一致性）">一致性检查</button>
+        <button class="ghost" id="sbNts" title="看这一集的情绪曲线与节奏问题（在生成画面之前先体检故事骨架）">剧情体检</button>
+        <button class="primary" id="sbSave" title="保存分镜表">保存</button>
+      </div>
+    </div>
+    <div class="sb-hint" id="sbHint">
+      分镜会显示在这里。改完提示词点单镜的「重生成」，<b>只有那一镜会重跑</b>，其余镜不受影响。<br>
+      想一次改多镜 → 点「<b>批量粘贴提示词</b>」，每行一镜直接贴进来。
+    </div>
+    <div class="sb-consistency-panel" id="sbConsPanel" hidden></div>
+    <!-- ⭐ 剧情结构体检（NTS）：情绪曲线 + 节奏诊断 + 角色出场。
+         学习竞品 StoryHub 的 nts/emotion_curve 后新增 —— 在「生成画面之前」
+         先看故事骨架对不对（短剧成败在情绪节奏，不在画面质量）。 -->
+    <div class="sb-nts-panel" id="sbNtsPanel" hidden></div>
+    <div class="sb-grid" id="sbGrid"></div>
+  </div>
+
+  <div class="cols">
+  <!-- ══ 左列 ══ -->
+  <div class="col">
+    <div class="card" id="cardSetup">
+      <h2><span class="num">2</span>基本设定</h2>
+      <div class="grid2">
+        <label class="field"><span>剧名</span>
+          <input type="text" id="drama_name" placeholder="我的漫剧">
+          <span class="tip">决定输出目录名</span></label>
+        <label class="field"><span>题材</span>
+          <select id="genre"></select>
+          <span class="tip">影响台词与画面气质</span></label>
+        <label class="field"><span>发布平台</span>
+          <select id="platform"></select>
+          <span class="tip">决定节奏与钩子写法</span></label>
+        <label class="field"><span>目标分镜数</span>
+          <input type="number" id="shots" min="4" max="120" step="1">
+          <span class="tip">一集 60 秒建议 25~30 镜</span></label>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <label class="field" style="flex:0 0 auto"><span>60 秒节奏档（一键设定镜数）</span>
+          <select id="pacePreset">
+            <option value="">— 选一个（20/25/30 镜）—</option>
+            <option value="0">20 镜 · 慢节奏（每镜约 3.0 秒）</option>
+            <option value="1">25 镜 · 标准（每镜约 2.4 秒）</option>
+            <option value="2">30 镜 · 快节奏（每镜约 2.0 秒）</option>
+          </select></label>
+      </div>
+      <div class="meta" id="shotsHint"></div>
+      <div style="height:10px"></div>
+      <label class="field"><span>角色设定（可留空）</span>
+        <textarea class="tall" id="characters" placeholder="苏晚：30岁女性，清冷，细金丝眼镜&#10;陆时衍：32岁男性，深灰西装，腹黑"></textarea>
+        <span class="tip">写清外貌，出图一致性会好很多</span></label>
+      <div style="height:8px"></div>
+      <label class="field"><span>自定义题材（题材选「自定义」时填）</span>
+        <input type="text" id="custom_genre"></label>
+    </div>
+
+    <div class="card" id="cardOutput">
+      <h2><span class="num">6</span>输出与配音</h2>
+      <div class="grid2">
+        <label class="field"><span>输出根目录</span>
+          <input type="text" id="root">
+          <span class="tip">产物落在 &lt;根目录&gt;/&lt;剧名&gt;/ 下</span></label>
+        <label class="field"><span>成片尺寸</span>
+          <select id="size"></select></label>
+        <label class="field"><span>配音后端</span>
+          <select id="voice_backend"></select></label>
+        <label class="field"><span>音色</span>
+          <select id="voice"></select></label>
+      </div>
+      <div class="switch" style="margin-top:10px">
+        <input type="checkbox" id="reuse_csv">
+        <span><span class="lab">全流程时复用已有分镜表</span><br>
+        <span class="sub">已有 分镜表.csv 就跳过「区一」，省一次文本模型调用</span></span>
+      </div>
+
+      <!-- ⭐ 配音云端接口（预留）
+           留空则完全走 edge-tts（联网免费）/ 系统 SAPI（离线），行为与以前一致。
+           填了就切到 OpenAI 兼容的 /audio/speech 端点。 -->
+      <hr style="border:none;border-top:1px solid var(--line);margin:14px 0">
+      <details class="ttsbox">
+        <summary>配音云端接口 <span class="sub">（预留 · 不填走 edge-tts / SAPI）</span></summary>
+        <div class="grid2" style="margin-top:10px">
+          <label class="field"><span>接口地址 (base_url)</span>
+            <input type="text" id="tts_api_base" placeholder="https://api.openai.com/v1"></label>
+          <label class="field"><span>API Key</span>
+            <input type="password" id="tts_api_key" placeholder="留空 = 不启用"></label>
+          <label class="field"><span>模型名</span>
+            <input type="text" id="tts_model" placeholder="tts-1"></label>
+          <label class="field"><span>音色</span>
+            <input type="text" id="tts_voice" placeholder="alloy"></label>
+        </div>
+        <div class="meta" id="ttsHint">走 OpenAI 兼容的 <code>POST /audio/speech</code>。填了地址与 Key 才启用。</div>
+      </details>
+    </div>
+  </div>
+
+  <!-- ══ 右列 ══ -->
+  <div class="col">
+    <div class="card" id="cardStyle">
+      <h2><span class="num">3</span>画面风格<span class="hint">43 种预设</span></h2>
+      <label class="field"><span>画风预设</span>
+        <select id="style_preset"></select>
+        <span class="tip">选中即生效；下面「画风串」会自动跟随</span></label>
+      <div style="height:10px"></div>
+      <label class="field"><span>画风串（进阶，可手改）</span>
+        <textarea class="tall" id="style" placeholder="chinese comic style, thick paint rendering, ..."></textarea>
+        <span class="tip">这一串才是真正进提示词的风格描述</span></label>
+    </div>
+
+    <div class="card" id="cardLlm">
+      <h2><span class="num">4</span>文本解析模型<span class="hint">剧本 → 分镜表</span></h2>
+      <div class="grid2">
+        <label class="field"><span>接口地址 (base_url)</span>
+          <input type="text" id="llm_base_url" placeholder="https://api.deepseek.com/v1"></label>
+        <label class="field"><span>模型名</span>
+          <input type="text" id="llm_model" placeholder="deepseek-chat"></label>
+      </div>
+      <div style="height:10px"></div>
+      <div class="grid2">
+        <label class="field"><span>API Key</span>
+          <input type="password" id="llm_api_key" placeholder="sk-…">
+          <span class="tip">只存本机 data/settings.json</span></label>
+        <label class="field"><span>温度</span>
+          <input type="number" id="llm_temperature" min="0" max="2" step="0.05"></label>
+      </div>
+      <div style="height:10px"></div>
+      <div class="grid2">
+        <label class="field"><span>分镜模式</span>
+          <select id="storyboard_mode"></select></label>
+        <div class="switch" style="padding-top:20px">
+          <input type="checkbox" id="mock">
+          <span><span class="lab">空跑</span><br><span class="sub">不调模型，出假分镜，先验流程</span></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="cardImage">
+      <h2><span class="num">5</span>生图 / 生视频模型</h2>
+
+      <!-- ⭐ 云端 API 接口（生图 / 生视频 / 配音共用）
+           ComfyUI 的 partner/* 节点（出图 6 家 + 图像编辑 3 家 + 生视频 5 家）
+           把鉴权做成了 Hidden 输入，值从提交请求的 extra_data 读。
+           所以这里填一次 → 所有云端引擎自动用上，不用逐节点填、不用改工作流。 -->
+      <div class="apibox" id="cloudApiBox">
+        <div class="apibox-head">
+          <span class="lab">云端 API 接口</span>
+          <span class="dot off" id="cloudApiDot"></span>
+          <span class="sub" id="cloudApiState">未配置</span>
+        </div>
+        <div class="grid2">
+          <label class="field"><span>API Key <span class="tip">X-API-KEY</span></span>
+            <input type="password" id="api_key" placeholder="多数厂商用这个"></label>
+          <label class="field"><span>账号 Token <span class="tip">Bearer</span></span>
+            <input type="password" id="api_token" placeholder="Comfy 账号 token（可选）"></label>
+        </div>
+        <div class="meta">只存本机 <code>data/settings.json</code>，随提交请求注入，不写入工作流。</div>
+        <div class="meta" id="cloudApiHint"></div>
+      </div>
+
+      <hr style="border:none;border-top:1px solid var(--line);margin:14px 0">
+      <div class="switch">
+        <input type="checkbox" id="image_local">
+        <span><span class="lab">出图走本地</span><br>
+        <span class="sub">关 = 云端厂商（推荐）；开 = 本地 Checkpoint 采样</span></span>
+      </div>
+      <div id="cloudImgBox">
+        <div class="grid2">
+          <label class="field"><span>出图厂商</span>
+            <select id="img_vendor"></select></label>
+          <label class="field"><span>厂商模型</span>
+            <select id="vendorModel"></select></label>
+        </div>
+        <div id="vendorNote" class="meta"></div>
+        <div class="grid2" id="vendorFields"></div>
+      </div>
+      <!-- ⭐ 本地出图（CPU 采样）的提速杠杆。
+           2026-10-10 实测：ResolutionSelector 默认 2.0MP（≈1056×1872）+ 25 步
+           在本机（无 GPU、15.4G 内存空闲仅 3.5G）约 **418 秒/步**，
+           一镜 3.6 小时、24 镜 86 小时。降到 0.5MP 约 36 秒/步（19 倍）。
+           这两个值原来完全没暴露，用户只能干看着进度条爬。 -->
+      <div class="hidden" id="localImgBox">
+        <div class="grid2">
+          <label class="field"><span>本地 Checkpoint</span>
+            <select id="ckpt"></select></label>
+          <label class="field"><span>采样步数 <span class="tip">越少越快</span></span>
+            <input type="number" id="img_steps" min="4" max="60" step="1"
+                   placeholder="12"></label>
+        </div>
+        <label class="field"><span>像素量（MP） <span class="tip">越小越快</span></span>
+          <input type="number" id="img_megapixels" min="0.2" max="2" step="0.1"
+                 placeholder="0.5"></label>
+        <div class="meta" id="localSpeedNote"></div>
+      </div>
+
+      <!-- ⭐ 引擎扩充（2026-09-27）：文生视频 / 图生视频 / 图像编辑。
+           成员按工作流接线自动发现，这里只当容器；
+           不选就保持工作流默认，不执行、不扣费。 -->
+      <div id="engineGroups"></div>
+
+      <hr style="border:none;border-top:1px solid var(--line);margin:14px 0">
+      <div class="switch">
+        <input type="checkbox" id="video_local">
+        <span><span class="lab">静转动走本地 LTX</span><br>
+        <span class="sub">关 = 云端 Kling（需 Comfy 账号）；开 = 本地 LTX</span></span>
+      </div>
+      <div class="grid3" id="cloudVidBox">
+        <label class="field"><span>Kling 模型</span>
+          <select id="vid_model"></select></label>
+        <label class="field"><span>档位</span>
+          <select id="vid_mode"></select></label>
+        <label class="field"><span>单镜时长</span>
+          <select id="vid_duration"></select></label>
+      </div>
+    </div>
+
+    <div class="card" id="cardEpisode">
+      <h2>当前剧集</h2>
+      <div class="meta" id="episodeInfo">—</div>
+      <div class="row" style="margin-top:8px">
+        <button id="btnOpenDir">打开剧集目录</button>
+        <button id="btnOpenCsv">打开分镜表</button>
+      </div>
+    </div>
+  </div>
+  </div><!-- /.cols -->
+</main>
+
+<footer class="actionbar">
+  <button class="primary" id="btnFull">▶ 一键全流程</button>
+  <span class="sep"></span>
+  <span style="font-size:12.5px;color:var(--dim)">分步：</span>
+  <span id="stageBtns" class="row" style="gap:6px"></span>
+  <span class="spacer" style="flex:1"></span>
+  <!-- ⭐ 常驻进度（底栏）：就在「一键全流程 / 生成此镜」旁边，
+       进度条 + 百分比读数 + 步骤/耗时/采样明细。 -->
+  <div class="runprog" id="runProg" hidden>
+    <div class="rp-head">
+      <span class="rp-stage" id="rpStage">执行中</span>
+      <span class="rp-pct" id="rpPct">0%</span>
+    </div>
+    <div class="rp-bar big"><i id="rpBar"></i></div>
+    <div class="rp-sub" id="rpSub"></div>
+  </div>
+  <button id="btnDrawer">进度 / 日志</button>
+  <button class="danger hidden" id="btnStop">■ 停止</button>
+</footer>
+
+<div class="drawer" id="drawer">
+  <header>
+    <h3 id="drawerTitle">进度</h3>
+    <span class="pill state" id="drawerState">空闲</span>
+    <button class="close" id="btnDrawerClose">收起</button>
+  </header>
+  <div class="body">
+    <div class="bar"><i id="barFill"></i></div>
+    <div class="meta"><b class="pct-num" id="drawerPct">0%</b></div>
+    <div class="meta" id="progressText"></div>
+    <div class="outputs" id="outputs"></div>
+    <div class="log" id="log"></div>
+  </div>
+</div>
+
+<dialog id="dlg">
+  <div class="dlg-head" id="dlgHead">详情</div>
+  <div class="dlg-body" id="dlgBody"></div>
+  <div class="dlg-foot"><button id="dlgClose">关闭</button></div>
+</dialog>
+
+<script src="/ui/app.js"></script>
+</body>
+</html>

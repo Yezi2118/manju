@@ -1,0 +1,64 @@
+# ══════════ 秘钥 / 运行时数据（绝不入库）══════════
+drama_desktop/data/
+**/settings.json
+**/settings.json.bak*
+drama_desktop/browser-profile/
+drama_desktop/logs/
+**/*.log
+
+# ══════════ Python / Node 构建产物 ══════════
+__pycache__/
+node_modules/
+desktop-ui/dist/
+*.tsbuildinfo
+.venv/
+
+# ══════════ 备份 / 草稿 / 调试残留 ══════════
+**/*.bak
+**/*.bak-*
+**/*.bak_*
+_backups/
+_tmp/
+_tmp_*
+**/_tmp_*
+**/_test_*
+_agent_scratch/
+_diag/
+_gap_dump/
+_smoke_compare/
+_验收暂存/
+
+# drama_desktop 里下划线开头的都是调试/冒烟脚本，只留 _deploy
+drama_desktop/_*
+!drama_desktop/_deploy
+drama_desktop/_deploy/*
+!drama_desktop/_deploy/deploy.sh
+!drama_desktop/_deploy/README-部署说明.md
+drama_desktop/ui-legacy-*/
+
+# 自研节点与工作流：只留现行版本
+**/__pycache__/
+comfy_workflows/*.bak*
+
+# ══════════ 工作区根目录的草稿残留 ══════════
+/_*
+!/_oneclick
+_oneclick/logs/
+/dsm_*
+/tpl-list*
+/semi-template.html
+/semi_assets/
+
+# ══════════ 打包产物 / 大文件 ══════════
+安装包/
+绿色包/
+轻装版/
+部署包/
+一键安装/
+*.zip
+*.bin
+
+# ══════════ 私有记忆 / 内部审查记录（公开仓库不收录）══════════
+.workbuddy-ai/
+_reports/
+竞品学习-StoryHub漫剧工具.md
