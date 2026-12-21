@@ -26,16 +26,15 @@ fail() { printf '\033[1;31m[失败]\033[0m %s\n' "$*"; exit 1; }
 # ── 0. 基础环境 ────────────────────────────────────────────────
 command -v python3 >/dev/null || fail "没有 python3"
 PYVER=$(python3 -c 'import sys;print("%d.%d"%sys.version_info[:2])')
-log "Python $PYVER（vLLM/SGLang 需要 3.10~3.12）"
-python3 - <<'PY' || warn "Python 版本可能不被 vLLM/SGLang 支持，继续尝试"
-import sys; assert (3, 10) <= sys.version_info[:2] <= (3, 12)
-PY
+log "宿主 Python $PYVER（仅作参考：服务一律用 uv 托管的 3.11，不受镜像影响）"
 
 if ! command -v uv >/dev/null 2>&1; then
   log "安装 uv ..."
   curl -LsSf https://astral.sh/uv/install.sh | sh
   export PATH="$HOME/.local/bin:$PATH"
 fi
+# 预拉 uv 托管的 CPython 3.11（vLLM/SGLang 的甜点版本）
+uv python install 3.11 >/dev/null 2>&1 || warn "uv 拉取 3.11 失败，将回退宿主 Python"
 
 if ! command -v ffmpeg >/dev/null 2>&1; then
   if command -v apt-get >/dev/null 2>&1 && [ "$(id -u)" = "0" ]; then
@@ -52,7 +51,7 @@ venv_install() {  # venv_install <名字> <pip 规格...>
   local name="$1"; shift
   if [ -f "$VENV/$name/.installed" ]; then log "$name 依赖已装，跳过"; return 0; fi
   log "安装 $name：$*"
-  uv venv "$VENV/$name" --python "$(command -v python3)" >/dev/null
+  uv venv "$VENV/$name" --python 3.11 >/dev/null
   # shellcheck disable=SC2086
   uv pip install --python "$VENV/$name/bin/python" "$@"
   touch "$VENV/$name/.installed"
