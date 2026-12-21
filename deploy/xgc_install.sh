@@ -46,6 +46,8 @@ fi
 
 # 清掉云环境常见的代理变量，避免 pip/模型下载走错路
 unset HTTP_PROXY HTTPS_PROXY http_proxy https_proxy ALL_PROXY all_proxy || true
+# 国内 pip 镜像（uv 拉 vLLM/SGLang 快很多；可用环境变量覆盖）
+export UV_DEFAULT_INDEX="${UV_DEFAULT_INDEX:-https://mirrors.aliyun.com/pypi/simple}"
 
 venv_install() {  # venv_install <名字> <pip 规格...>
   local name="$1"; shift
