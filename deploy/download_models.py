@@ -19,10 +19,17 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+# 本脚本常由 venv 里的 python 直接调用（PATH 不含 venv/bin），CLI（modelscope/hf）
+# 装在同一个 venv——用 sys.prefix 定位环境 bin 目录并置顶注入 PATH；
+# 不能用 sys.executable.resolve()：venv 的 python 是指向基座的符号链接，会穿透
+_BIN = str(Path(sys.prefix) / "bin")
+_ENV = {**os.environ, "PATH": _BIN + os.pathsep + os.environ.get("PATH", "")}
 
 # repo 清单：ms = ModelScope id（已核实的才填），hf = HuggingFace id
 # 出处：deploy/README-部署.md「出处与待核实」一节
@@ -46,8 +53,10 @@ MANIFEST = {
         "dir": "qwen3-tts",
         "min_gb": 5,
         "entries": [
-            {"hf": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice", "sub": "custom", "note": "预置音色（Cherry 等）"},
-            {"hf": "Qwen/Qwen3-TTS-12Hz-1.7B-Base", "sub": "base", "note": "克隆（ref_audio+ref_text）"},
+            {"ms": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice", "hf": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
+             "sub": "custom", "note": "预置音色（Cherry 等）；魔搭镜像已核实"},
+            {"ms": "Qwen/Qwen3-TTS-12Hz-1.7B-Base", "hf": "Qwen/Qwen3-TTS-12Hz-1.7B-Base",
+             "sub": "base", "note": "克隆（ref_audio+ref_text）；魔搭镜像已核实"},
         ],
     },
     "music3": {
@@ -63,11 +72,13 @@ MANIFEST = {
         "min_gb": 30,
         "entries": [
             {"hf": "Comfy-Org/MiniMax-H3",
-             "files": ["minimax_h3_fl2va_pruned_int8_convrot.safetensors",
-                        "minimax_h3_video_vae_fp16.safetensors",
-                        "minimax_h3_audio_vae_fp32.safetensors"],
-             "note": "ComfyUI 原生 H3 节点用（官方指南文件名已核实）；text encoder 为 NVFP4 AWQ，"
-                      "文件名以 Comfy-Org 仓库实际列表为准（脚本按前缀抓取）"},
+             "files": ["diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+                        "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+                        "vae/minimax_h3_video_vae_fp16.safetensors",
+                        "vae/minimax_h3_audio_vae_fp32.safetensors",
+                        "loras/minimax_h3_fl2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors"],
+             "note": "ComfyUI 原生 H3 节点用；路径按 2026-11-15 仓库树核实"
+                      "（diffusion_models/ text_encoders/ vae/ loras/ 前缀必须有）"},
         ],
     },
     "h3-server": {
@@ -85,7 +96,11 @@ DEFAULT_ONLY = "images,tts,music3,h3-comfy"
 
 def _run(cmd: list[str]) -> bool:
     print("+", " ".join(cmd), flush=True)
-    return subprocess.call(cmd) == 0
+    try:
+        return subprocess.call(cmd, env=_ENV) == 0
+    except FileNotFoundError:
+        print(f"  （{cmd[0]} 不存在，跳过该通道）", flush=True)
+        return False
 
 
 def dir_total(dirpath: Path) -> int:
@@ -102,10 +117,12 @@ def download_entry(entry: dict, root: Path) -> tuple[bool, str]:
             if not _fetch_file(entry, fn, dest):
                 ok_all = False
         return ok_all, str(dest)
-    if dir_total(dest) > 0:
+    # 已下载判定要设下限：上次失败留下的 config/索引残留只有 KB~MB 量级，
+    # 不能让它们把整组标记成"已完成"（tts 组曾因此 0.0GB 假成功→FAIL）
+    if dir_total(dest) > 1_000_000_000:
         return True, str(dest)
     ms, hf = entry.get("ms"), entry.get("hf")
-    if ms and shutil.which("modelscope") and _run(["modelscope", "download", "--model", ms, "--local_dir", str(dest)]):
+    if ms and shutil.which("modelscope", path=_ENV["PATH"]) and _run(["modelscope", "download", "--model", ms, "--local_dir", str(dest)]):
         return True, str(dest)
     if hf:
         if entry.get("gated") and not _hf_logged_in():
@@ -113,7 +130,7 @@ def download_entry(entry: dict, root: Path) -> tuple[bool, str]:
         if _run(["hf", "download", hf, "--local-dir", str(dest)]) or \
            _run(["huggingface-cli", "download", hf, "--local-dir", str(dest)]):
             return True, str(dest)
-        if ms and shutil.which("modelscope") is None:
+        if ms and shutil.which("modelscope", path=_ENV["PATH"]) is None:
             print("提示：未装 modelscope CLI，可 `pip install modelscope` 后重试走魔搭", flush=True)
     return False, "两条通道都失败"
 
