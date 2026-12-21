@@ -52,6 +52,8 @@ export UV_DEFAULT_INDEX="${UV_DEFAULT_INDEX:-https://mirrors.aliyun.com/pypi/sim
 venv_install() {  # venv_install <名字> <pip 规格...>
   local name="$1"; shift
   if [ -f "$VENV/$name/.installed" ]; then log "$name 依赖已装，跳过"; return 0; fi
+  # 半成品环境（上次失败留下的）直接重建，保证幂等
+  rm -rf "$VENV/$name"
   log "安装 $name：$*"
   uv venv "$VENV/$name" --python 3.11 >/dev/null
   # shellcheck disable=SC2086

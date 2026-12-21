@@ -4128,6 +4128,21 @@ class App(object):
             if spec:
                 params[role_key] = spec
 
+        # OPEN_TTS_CHANNEL_V1 —— voice 阶段：tts_channel=qwen3 时整链绕开 ComfyUI，
+        #    逐镜 qwen_tts.synthesize（本地 endpoint 或百炼皆由模块内裁决），产物走
+        #    DramaVoiceAll 同一份「audio/镜NNN.wav」约定，命名与缓存指纹保持一致。
+        if stage.get("key") == "voice" and str((params or {}).get("tts_channel") or "").strip().lower() == "qwen3":
+            if shot is None:
+                raise WorkflowError("Qwen3-TTS 配音需要指定镜号")
+            self.job = None
+            path = _run_voice_qwen3(self, shot)
+            with self.lock:
+                self.pipeline_log.append({
+                    "level": "ok",
+                    "text": "第 %s 镜已 Qwen3-TTS 配音：%s"
+                            % (shot, os.path.basename(path)),
+                })
+            return
         if stage.get("key") == "voice":
             sel = self.job_params.get("only_shots")
             want = None
