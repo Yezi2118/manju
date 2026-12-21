@@ -6268,6 +6268,45 @@ def _run_zone2_qwen_image(self, shot):
     return dst
 
 
+def _run_voice_qwen3(self, shot):
+    """整集配音 · Qwen3-TTS 直连（OPEN_TTS_CHANNEL_V1）。
+
+    逐镜 qwen_tts.synthesize（本地 endpoint / 百炼由模块内裁决），
+    产物写进 DramaVoiceAll 同一份 voices/镜NNN 命名约定 —— 字幕/合成
+    阶段读的是同一目录，指纹不变 ⇒ 它们不会重跑配音节点（铁律 12/15）。
+    """
+    params = dict(self.job_params or self.settings)
+    csvp = self.csv_path(params)
+    ep = self.episode_dir(params)
+    voices_dir = os.path.join(ep, "voices")
+    os.makedirs(voices_dir, exist_ok=True)
+    row = _shot_row_for(csvp, shot)
+    if not row:
+        raise WorkflowError("分镜表里没有第 %s 镜（%s）" % (shot, csvp))
+    line = str(row.get("台词") or row.get("dialogue") or "").strip()
+    if not line:
+        raise WorkflowError("第 %s 镜没有台词，无需配音" % shot)
+    with self.lock:
+        self.pipeline_log.append({
+            "level": "info",
+            "text": "Qwen3-TTS 配音 model=%s voice=%s 镜%s 字数=%d"
+                    % (qwen_tts.cfg(params).get("tts_model") or qwen_tts.DEFAULT_TTS_MODEL,
+                       qwen_tts.cfg(params).get("voice") or qwen_tts.DEFAULT_VOICE,
+                       shot, len(line)),
+        })
+    try:
+        raw = qwen_tts.synthesize(params, line)
+    except Exception as e:
+        raise WorkflowError("Qwen3-TTS 配音失败（第 %s 镜）：%s" % (shot, e))
+    if not raw:
+        raise WorkflowError("Qwen3-TTS 没有返回音频（第 %s 镜）" % shot)
+    # 主名保持「镜NNN」：voice_path_for 按前缀找文件，扩展名按魔数落
+    dst = os.path.join(voices_dir, "镜%03d%s" % (int(shot), _audio_ext(raw)))
+    with open(dst, "wb") as f:
+        f.write(raw)
+    return dst
+
+
 def _run_i2v_minimax_h3(self, shot):
     """静转动 · MiniMax H3 图生视频。MINIMAX_H3_CHANNEL_V1"""
     params = dict(self.job_params or self.settings)
