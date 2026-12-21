@@ -23,6 +23,10 @@ unset HTTP_PROXY HTTPS_PROXY http_proxy https_proxy ALL_PROXY all_proxy || true
 
 log() { printf '\033[1;32m[服务]\033[0m %s\n' "$*"; }
 
+# 各 venv 的 bin 置顶注入 PATH：服务内 subprocess 会按名字找 CLI
+# （sglang JIT 的 ninja、hf/modelscope 等——venv python 直跑不带这些目录）
+export PATH="$VENV/images/bin:$VENV/omni/bin:$VENV/music/bin:$VENV/gateway/bin:$PATH"
+
 QWEN_DIR="$MODELS_ROOT/qwen-image-2.1"
 TTS_CKPT="Qwen/Qwen3-TTS-12Hz-1.7B"   # vLLM 直接用 HF id；已下载时走本地目录
 TTS_CUSTOM="${TTS_CUSTOM:-$MODELS_ROOT/qwen3-tts/custom}"
@@ -86,6 +90,11 @@ start_gateway() {
   UPSTREAM_IMAGES="http://127.0.0.1:9101" UPSTREAM_H3="http://127.0.0.1:9102" \
   UPSTREAM_TTS_CUSTOM="http://127.0.0.1:9103" UPSTREAM_TTS_BASE="http://127.0.0.1:9105" \
   UPSTREAM_MUSIC="http://127.0.0.1:9104" \
+  UPSTREAM_H3_MODE="${UPSTREAM_H3_MODE:-comfy}" COMFY_URL="${COMFY_URL:-http://127.0.0.1:9106}" \
+  COMFY_INPUT="${COMFY_INPUT:-$PWD/comfyui/input}" \
+  H3_STEPS="${H3_STEPS:-20}" H3_TURBO="${H3_TURBO:-1}" \
+  H3_TURBO_LORA="${H3_TURBO_LORA:-minimax_h3_fl2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors}" \
+  H3_TURBO_STEPS="${H3_TURBO_STEPS:-4}" H3_TIMEOUT="${H3_TIMEOUT:-1800}" \
     start_bg gateway "$VENV/gateway" gateway.log -- "$VENV/gateway/bin/python" gateway.py
 }
 
