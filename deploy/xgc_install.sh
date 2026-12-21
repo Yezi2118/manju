@@ -28,9 +28,15 @@ command -v python3 >/dev/null || fail "没有 python3"
 PYVER=$(python3 -c 'import sys;print("%d.%d"%sys.version_info[:2])')
 log "宿主 Python $PYVER（仅作参考：服务一律用 uv 托管的 3.11，不受镜像影响）"
 
+# ~/.local/bin 必须先进 PATH：nohup 起的非登录 shell 里 command -v uv 会瞎
+export PATH="$HOME/.local/bin:$PATH"
+
 if ! command -v uv >/dev/null 2>&1; then
-  log "安装 uv ..."
-  curl -LsSf https://astral.sh/uv/install.sh | sh
+  log "安装 uv（优先国内 pip 镜像，astral 官方脚本做备选）..."
+  python3 -m pip install -q -i https://mirrors.aliyun.com/pypi/simple uv \
+    || pip3 install -q -i https://mirrors.aliyun.com/pypi/simple uv \
+    || curl -fsSL --retry 3 --retry-delay 2 https://astral.sh/uv/install.sh | sh \
+    || fail "uv 安装失败（三条路都不通）"
   export PATH="$HOME/.local/bin:$PATH"
 fi
 # 预拉 uv 托管的 CPython 3.11（vLLM/SGLang 的甜点版本）
@@ -46,8 +52,19 @@ fi
 
 # 清掉云环境常见的代理变量，避免 pip/模型下载走错路
 unset HTTP_PROXY HTTPS_PROXY http_proxy https_proxy ALL_PROXY all_proxy || true
-# 国内 pip 镜像（uv 拉 vLLM/SGLang 快很多；可用环境变量覆盖）
-export UV_DEFAULT_INDEX="${UV_DEFAULT_INDEX:-https://mirrors.aliyun.com/pypi/simple}"
+# 国内 pip 镜像：逐个探测可达性再定（有的机房对某镜像 403）
+pick_index() {
+  for u in https://mirrors.cloud.tencent.com/pypi/simple \
+           https://pypi.tuna.tsinghua.edu.cn/simple \
+           https://mirrors.aliyun.com/pypi/simple \
+           https://mirrors.huaweicloud.com/repository/pypi/simple; do
+    code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 8 "$u/fastapi/" 2>/dev/null || true)
+    if [ "$code" = "200" ]; then echo "$u"; return 0; fi
+  done
+  echo "https://pypi.org/simple"
+}
+export UV_DEFAULT_INDEX="${UV_DEFAULT_INDEX:-$(pick_index)}"
+log "pip 镜像：$UV_DEFAULT_INDEX"
 
 venv_install() {  # venv_install <名字> <pip 规格...>
   local name="$1"; shift
