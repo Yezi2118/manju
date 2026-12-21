@@ -61,7 +61,7 @@ venv_install() {  # venv_install <名字> <pip 规格...>
 
 # ── 1. 各服务依赖（版本规格可用环境变量覆盖，出处见 README）───
 # 网关：极小
-venv_install gateway "fastapi" "'uvicorn[standard]'" "httpx"
+venv_install gateway "fastapi" "uvicorn[standard]" "httpx"
 
 # 出图：SGLang-Diffusion。官方路线 = nightly docker 或源码安装；
 # 此处用 PyPI 的 sglang 带 diffusion 附加件，规格待现场按官方安装指南校正。
