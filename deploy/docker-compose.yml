@@ -1,0 +1,73 @@
+# ══════════════════════════════════════════════════════════════
+# 漫剧开源四服务 · 路径 B（通用 Linux GPU 服务器，docker compose）
+#
+# 说明：仙宫云等「容器实例」没有 docker 权限，请用 xgc_install.sh（路径 A）。
+# 镜像 tag 以官方文档为准——sglang diffusion / vllm-omni 的镜像与版本
+# 在 deploy/README-部署.md 的「出处与待核实」里逐条列了出处。
+# ══════════════════════════════════════════════════════════════
+services:
+  images:                       # Qwen-Image 2.1 · SGLang-Diffusion
+    image: lmsysorg/sglang:latest   # 待核实：diffusion 集成所在 tag/ nightly 镜像
+    command: >
+      sglang serve --model-path /models/qwen-image-2.1
+      --host 0.0.0.0 --port 9101 --performance-mode speed
+    volumes: [ "./models:/models" ]
+    restart: unless-stopped
+
+  h3:                           # MiniMax H3-Base · vLLM-Omni（单卡 offload 档）
+    image: vllm/vllm-omni:latest    # 待核实：官方镜像 tag；或 build 自源码
+    command: >
+      vllm serve /models/minimax-h3 --omni --host 0.0.0.0 --port 9102
+      --trust-remote-code --task-type fl2va --num-gpus 1
+      --diffusion-offload-config {"mode":"layer","components":["dit","text_encoder"]}
+      --enforce-eager --diffusion-attention-backend FLASH_ATTN
+    environment:
+      - VLLM_WORKER_MULTIPROC_METHOD=spawn
+      - VLLM_OMNI_VIDEO_SYNC_TIMEOUT=14400
+      - HF_HUB_OFFLINE=1
+    volumes: [ "./models:/models" ]
+    restart: unless-stopped
+
+  tts-custom:                   # Qwen3-TTS 预置音色
+    image: vllm/vllm-omni:latest
+    command: >
+      vllm serve Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice --omni
+      --host 0.0.0.0 --port 9103 --trust-remote-code
+      --stage-overrides {"0":{"enforce_eager":true},"1":{"enforce_eager":true}}
+    environment: [ "HF_HUB_OFFLINE=0" ]
+    volumes: [ "hf_cache:/root/.cache/huggingface" ]
+    restart: unless-stopped
+
+  tts-base:                     # Qwen3-TTS 克隆（Base checkpoint）
+    image: vllm/vllm-omni:latest
+    command: >
+      vllm serve Qwen/Qwen3-TTS-12Hz-1.7B-Base --omni
+      --host 0.0.0.0 --port 9105 --trust-remote-code
+      --stage-overrides {"0":{"enforce_eager":true},"1":{"enforce_eager":true}}
+    environment: [ "HF_HUB_OFFLINE=0" ]
+    volumes: [ "hf_cache:/root/.cache/huggingface" ]
+    restart: unless-stopped
+
+  music3:                       # MiniMax Music3 · SGLang-Omni 0.1.3
+    image: lmsysorg/sglang-omni:0.1.3
+    command: >
+      sgl-omni serve --model-path /models/minimax-music3
+      --host 0.0.0.0 --port 9104
+    volumes: [ "./models:/models" ]
+    restart: unless-stopped
+
+  gateway:                      # 唯一对外入口（桌面端只填这个地址）
+    build: .
+    ports: [ "9100:9100" ]
+    environment:
+      - GATEWAY_TOKEN=${GATEWAY_TOKEN:-}
+      - UPSTREAM_IMAGES=http://images:9101
+      - UPSTREAM_H3=http://h3:9102
+      - UPSTREAM_TTS_CUSTOM=http://tts-custom:9103
+      - UPSTREAM_TTS_BASE=http://tts-base:9105
+      - UPSTREAM_MUSIC=http://music3:9104
+    depends_on: [ images, tts-custom, tts-base ]
+    restart: unless-stopped
+
+volumes:
+  hf_cache:
