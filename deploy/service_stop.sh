@@ -22,6 +22,7 @@ case "${1:-all}" in
   tts)     stop_one tts-custom; stop_one tts-base ;;
   tts-custom) stop_one tts-custom ;;
   music)   stop_one music ;;
+  llm)     stop_one llm ;;
   gateway) stop_one gateway ;;
   all)     for s in images h3 tts-custom tts-base music gateway; do stop_one "$s"; done ;;
   *) echo "用法：service_stop.sh [images|h3|tts|music|gateway|all]"; exit 1 ;;

@@ -87,12 +87,19 @@ start_music() {
   start_bg music "$VENV/music" music.log -- "$VENV/music/bin/sgl-omni" serve \
     --model-path "$MUSIC_DIR" --host 127.0.0.1 --port 9104
 }
+LLM_DIR="${LLM_DIR:-/root/cloud/models/qwen3-8b}"
+start_llm() {  # 自托管剧本 LLM（错峰用：纯文字阶段在线，出图/视频阶段让位）
+  [ -d "$LLM_DIR" ] || { echo "缺 $LLM_DIR，先下载 Qwen3-8B"; return 1; }
+  start_bg llm "$VENV/omni" llm.log -- "$VENV/omni/bin/vllm" serve \
+    "$LLM_DIR" --host 127.0.0.1 --port 9107 --trust-remote-code \
+    --gpu-memory-utilization "${LLM_MEM_FRAC:-0.32}" --max-model-len 16384
+}
 start_gateway() {
   GATEWAY_PORT="${GATEWAY_PORT:-9100}" GATEWAY_TOKEN="${GATEWAY_TOKEN:-}" \
   GATEWAY_DATA="$PWD/gateway_data" \
   UPSTREAM_IMAGES="http://127.0.0.1:9101" UPSTREAM_H3="http://127.0.0.1:9102" \
   UPSTREAM_TTS_CUSTOM="http://127.0.0.1:9103" UPSTREAM_TTS_BASE="http://127.0.0.1:9105" \
-  UPSTREAM_MUSIC="http://127.0.0.1:9104" \
+  UPSTREAM_MUSIC="http://127.0.0.1:9104" UPSTREAM_LLM="http://127.0.0.1:9107" \
   UPSTREAM_H3_MODE="${UPSTREAM_H3_MODE:-comfy}" COMFY_URL="${COMFY_URL:-http://127.0.0.1:9106}" \
   COMFY_INPUT="${COMFY_INPUT:-$PWD/comfyui/input}" \
   H3_STEPS="${H3_STEPS:-20}" H3_TURBO="${H3_TURBO:-1}" \
@@ -107,6 +114,7 @@ case "${1:-$TIER}" in
   tts)     start_tts ;;
   tts-custom) start_tts_custom ;;
   music)   start_music ;;
+  llm)     start_llm ;;
   gateway) start_gateway ;;
   24g)
     start_gateway; start_tts

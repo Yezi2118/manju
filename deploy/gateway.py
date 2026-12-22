@@ -61,6 +61,7 @@ H3_TIMEOUT = int(os.environ.get("H3_TIMEOUT", "1800"))
 UP_TTS_CUSTOM = os.environ.get("UPSTREAM_TTS_CUSTOM", "http://127.0.0.1:9103").rstrip("/")
 UP_TTS_BASE = os.environ.get("UPSTREAM_TTS_BASE", "http://127.0.0.1:9105").rstrip("/")
 UP_MUSIC = os.environ.get("UPSTREAM_MUSIC", "http://127.0.0.1:9104").rstrip("/")
+UP_LLM = os.environ.get("UPSTREAM_LLM", "http://127.0.0.1:9107").rstrip("/")
 DATA = Path(os.environ.get("GATEWAY_DATA", str(Path(__file__).parent / "gateway_data")))
 OUT_DIR = DATA / "outputs"
 VOICE_DIR = DATA / "voices"
@@ -453,6 +454,21 @@ async def music_proxy(rest: str, request: Request):
                     media_type=r.headers.get("content-type", "application/octet-stream"))
 
 
+# ── 自托管 LLM：OpenAI 兼容透传（剧本/分镜/字幕文字三件套）──────
+@app.api_route("/llm/{rest:path}", methods=["POST", "GET"])
+async def llm_proxy(rest: str, request: Request):
+    _auth(request)
+    body = await request.body()
+    headers = {"Content-Type": request.headers.get("content-type", "application/json"),
+               "Authorization": request.headers.get("authorization", "")}
+    if request.method == "GET":
+        r = _client.get(f"{UP_LLM}/{rest}", headers=headers)
+    else:
+        r = _client.post(f"{UP_LLM}/{rest}", content=body, headers=headers)
+    return Response(content=r.content, status_code=r.status_code,
+                    media_type=r.headers.get("content-type", "application/json"))
+
+
 @app.get("/files/{name}")
 async def files(name: str, request: Request):
     _auth(request)
@@ -478,6 +494,7 @@ async def healthz():
                 return "down"
     return {"ok": True, "tasks": len(_tasks), "voices": len(_voices()),
             "upstreams": {"images": probe(UP_IMAGES), "h3": probe(UP_H3),
+                          "llm": probe(UP_LLM),
                           "tts_custom": probe(UP_TTS_CUSTOM), "tts_base": probe(UP_TTS_BASE),
                           "music": probe(UP_MUSIC)}}
 
