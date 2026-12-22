@@ -20,6 +20,7 @@ case "${1:-all}" in
   images)  stop_one images ;;
   h3)      stop_one h3 ;;
   tts)     stop_one tts-custom; stop_one tts-base ;;
+  tts-custom) stop_one tts-custom ;;
   music)   stop_one music ;;
   gateway) stop_one gateway ;;
   all)     for s in images h3 tts-custom tts-base music gateway; do stop_one "$s"; done ;;

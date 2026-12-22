@@ -27,7 +27,8 @@ log() { printf '\033[1;32m[服务]\033[0m %s\n' "$*"; }
 # （sglang JIT 的 ninja、hf/modelscope 等——venv python 直跑不带这些目录）
 export PATH="$VENV/images/bin:$VENV/omni/bin:$VENV/music/bin:$VENV/gateway/bin:$PATH"
 
-QWEN_DIR="$MODELS_ROOT/qwen-image-2.1"
+QWEN_ROOT="${QWEN_ROOT:-/root/models/qwen-image-2.1}"; [ -d "$QWEN_ROOT" ] || QWEN_ROOT="$MODELS_ROOT/qwen-image-2.1"
+QWEN_DIR="$QWEN_ROOT"
 TTS_CKPT="Qwen/Qwen3-TTS-12Hz-1.7B"   # vLLM 直接用 HF id；已下载时走本地目录
 TTS_CUSTOM="${TTS_CUSTOM:-$MODELS_ROOT/qwen3-tts/custom}"
 TTS_BASE_DIR="${TTS_BASE_DIR:-$MODELS_ROOT/qwen3-tts/base}"
@@ -73,14 +74,14 @@ start_h3() {  # 单卡块级 offload 档（官方 recipe）；需 ffmpeg 与大�
 start_tts_custom() {
   start_bg tts-custom "$VENV/omni" tts-custom.log -- "$VENV/omni/bin/vllm" serve \
     "$TTS_CUSTOM" --omni --host 127.0.0.1 --port 9103 --trust-remote-code \
-    --stage-overrides '{"0":{"enforce_eager":true,"gpu_memory_utilization":0.2},"1":{"enforce_eager":true,"gpu_memory_utilization":0.2}}'
+    --stage-overrides '{"0":{"enforce_eager":true,"gpu_memory_utilization":0.15},"1":{"enforce_eager":true,"gpu_memory_utilization":0.15}}'
 }
 
 start_tts() {
   start_tts_custom
   start_bg tts-base "$VENV/omni" tts-base.log -- "$VENV/omni/bin/vllm" serve \
     "$TTS_BASE_DIR" --omni --host 127.0.0.1 --port 9105 --trust-remote-code \
-    --stage-overrides '{"0":{"enforce_eager":true,"gpu_memory_utilization":0.2},"1":{"enforce_eager":true,"gpu_memory_utilization":0.2}}'
+    --stage-overrides '{"0":{"enforce_eager":true,"gpu_memory_utilization":0.15},"1":{"enforce_eager":true,"gpu_memory_utilization":0.15}}'
 }
 start_music() {
   start_bg music "$VENV/music" music.log -- "$VENV/music/bin/sgl-omni" serve \
@@ -113,8 +114,11 @@ case "${1:-$TIER}" in
     wait_http gateway http://127.0.0.1:9100/healthz 30 || true
     ;;
   all48)
-    start_gateway; start_tts_custom; start_images
-    log "48g 档：网关+TTS-Custom+出图常驻（出图封顶0.70给TTS留位）；TTS-Base/H3/Music3 按需"
+    start_gateway; start_tts_custom
+    log "等待 TTS 占位后延时 150s 再拉出图（auto-tune 需看到真实空闲显存）"
+    sleep 150
+    start_images
+    log "48g 档：网关+TTS-Custom+出图 常驻（先 TTS 后出图防装载竞态）；TTS-Base/H3/Music3 按需"
     ;;
   all80)
     start_gateway; start_tts; start_images; start_music
