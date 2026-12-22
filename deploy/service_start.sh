@@ -16,7 +16,7 @@ cd "$(dirname "$0")"
 
 TIER="${TIER:-24g}"
 VENV="${VENV:-$PWD/venvs}"
-MODELS_ROOT="${MODELS_ROOT:-$PWD/models}"
+MODELS_ROOT="${MODELS_ROOT:-/root/cloud/models}"
 LOGS="$PWD/logs"; RUN="$PWD/run"; mkdir -p "$LOGS" "$RUN"
 export HF_HUB_OFFLINE="${HF_HUB_OFFLINE:-1}"
 unset HTTP_PROXY HTTPS_PROXY http_proxy https_proxy ALL_PROXY all_proxy || true
@@ -60,8 +60,7 @@ wait_http() {  # wait_http <名字> <url> <最长秒>
 start_images() {  # 24G 卡：DiT+VAE 常驻、编码器逐层 offload（官方 4090 档）
   [ -d "$QWEN_DIR" ] || { echo "缺 $QWEN_DIR，先跑 download_models.py --only images"; return 1; }
   start_bg images "$VENV/images" images.log -- "$VENV/images/bin/sglang" serve \
-    --model-path "$QWEN_DIR" --host 127.0.0.1 --port 9101 --performance-mode speed \
-    --mem-fraction-static "${IMAGES_MEM_FRAC:-0.70}"
+    --model-path "$QWEN_DIR" --host 127.0.0.1 --port 9101 --performance-mode speed
 }
 start_h3() {  # 单卡块级 offload 档（官方 recipe）；需 ffmpeg 与大内存，见 README
   start_bg h3 "$VENV/omni" h3.log -- env CUDA_VISIBLE_DEVICES="${H3_CUDA:-0}" \
