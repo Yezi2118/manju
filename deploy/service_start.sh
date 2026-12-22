@@ -30,10 +30,12 @@ export PATH="$VENV/images/bin:$VENV/omni/bin:$VENV/music/bin:$VENV/gateway/bin:$
 QWEN_ROOT="${QWEN_ROOT:-/root/models/qwen-image-2.1}"; [ -d "$QWEN_ROOT" ] || QWEN_ROOT="$MODELS_ROOT/qwen-image-2.1"
 QWEN_DIR="$QWEN_ROOT"
 TTS_CKPT="Qwen/Qwen3-TTS-12Hz-1.7B"   # vLLM 直接用 HF id；已下载时走本地目录
-TTS_CUSTOM="${TTS_CUSTOM:-$MODELS_ROOT/qwen3-tts/custom}"
-TTS_BASE_DIR="${TTS_BASE_DIR:-$MODELS_ROOT/qwen3-tts/base}"
+TTS_ROOT="${TTS_ROOT:-/root/models_tts}"; [ -d "$TTS_ROOT" ] || TTS_ROOT="$MODELS_ROOT/qwen3-tts"
+TTS_CUSTOM="${TTS_CUSTOM:-$TTS_ROOT/custom}"
+TTS_BASE_DIR="${TTS_BASE_DIR:-$TTS_ROOT/base}"
 H3_DIR="${H3_DIR:-$MODELS_ROOT/minimax-h3}"
-MUSIC_DIR="${MUSIC_DIR:-$MODELS_ROOT/minimax-music3}"
+MUSIC_ROOT="${MUSIC_ROOT:-/root/models_music}"; [ -d "$MUSIC_ROOT" ] || MUSIC_ROOT="$MODELS_ROOT/minimax-music3"
+MUSIC_DIR="${MUSIC_DIR:-$MUSIC_ROOT}"
 [ -d "$TTS_CUSTOM" ] || TTS_CUSTOM="Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice"
 [ -d "$TTS_BASE_DIR" ] || TTS_BASE_DIR="Qwen/Qwen3-TTS-12Hz-1.7B-Base"
 
