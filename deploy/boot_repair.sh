@@ -30,6 +30,10 @@ fix_pass(){
   if [ ! -e /usr/local/cuda/bin/cicc ] && [ -e /usr/local/cuda/nvvm/bin/cicc ]; then
     cp /usr/local/cuda/nvvm/bin/cicc /usr/local/cuda/bin/cicc && chmod 755 /usr/local/cuda/bin/cicc && { log "restored: /usr/local/cuda/bin/cicc"; fixed=1; }
   fi
+  SP=/root/deploy/venvs/music/lib/python3.11/site-packages
+  if [ -f "$SP/xgrammar/libxgrammar_bindings.so" ] && [ ! -f "$SP/tvm_ffi/lib/libxgrammar_bindings.so" ]; then
+    mkdir -p "$SP/tvm_ffi/lib" && cp "$SP/xgrammar/libxgrammar_bindings.so" "$SP/tvm_ffi/lib/" && { log "xgrammar binding relocated"; fixed=1; }
+  fi
   if [ "$fixed" = 1 ]; then log "pass done (some fixed)"; else log "pass clean"; fi
 }
 fix_pass

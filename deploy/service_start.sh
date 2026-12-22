@@ -60,7 +60,8 @@ wait_http() {  # wait_http <名字> <url> <最长秒>
 start_images() {  # 24G 卡：DiT+VAE 常驻、编码器逐层 offload（官方 4090 档）
   [ -d "$QWEN_DIR" ] || { echo "缺 $QWEN_DIR，先跑 download_models.py --only images"; return 1; }
   start_bg images "$VENV/images" images.log -- "$VENV/images/bin/sglang" serve \
-    --model-path "$QWEN_DIR" --host 127.0.0.1 --port 9101 --performance-mode speed
+    --model-path "$QWEN_DIR" --host 127.0.0.1 --port 9101 --performance-mode speed \
+    --mem-fraction-static "${IMAGES_MEM_FRAC:-0.70}"
 }
 start_h3() {  # 单卡块级 offload 档（官方 recipe）；需 ffmpeg 与大内存，见 README
   start_bg h3 "$VENV/omni" h3.log -- env CUDA_VISIBLE_DEVICES="${H3_CUDA:-0}" \
@@ -70,18 +71,20 @@ start_h3() {  # 单卡块级 offload 档（官方 recipe）；需 ffmpeg 与大�
     --diffusion-offload-config '{"mode":"layer","components":["dit","text_encoder"]}' \
     --enforce-eager --diffusion-attention-backend FLASH_ATTN
 }
-start_tts() {
+start_tts_custom() {
   start_bg tts-custom "$VENV/omni" tts-custom.log -- "$VENV/omni/bin/vllm" serve \
     "$TTS_CUSTOM" --omni --host 127.0.0.1 --port 9103 --trust-remote-code \
     --stage-overrides '{"0":{"enforce_eager":true,"gpu_memory_utilization":0.2},"1":{"enforce_eager":true,"gpu_memory_utilization":0.2}}'
+}
+
+start_tts() {
+  start_tts_custom
   start_bg tts-base "$VENV/omni" tts-base.log -- "$VENV/omni/bin/vllm" serve \
     "$TTS_BASE_DIR" --omni --host 127.0.0.1 --port 9105 --trust-remote-code \
     --stage-overrides '{"0":{"enforce_eager":true,"gpu_memory_utilization":0.2},"1":{"enforce_eager":true,"gpu_memory_utilization":0.2}}'
 }
 start_music() {
-  start_bg music "$VENV/music" music.log -- "$VENV/music/bin/python" -m sglang_omni.launch_server \
-    --model-path "$MUSIC_DIR" --host 127.0.0.1 --port 9104 \
-    || start_bg music "$VENV/music" music.log -- "$VENV/music/bin/sgl-omni" serve \
+  start_bg music "$VENV/music" music.log -- "$VENV/music/bin/sgl-omni" serve \
     --model-path "$MUSIC_DIR" --host 127.0.0.1 --port 9104
 }
 start_gateway() {
@@ -102,6 +105,7 @@ case "${1:-$TIER}" in
   images)  start_images ;;
   h3)      start_h3 ;;
   tts)     start_tts ;;
+  tts-custom) start_tts_custom ;;
   music)   start_music ;;
   gateway) start_gateway ;;
   24g)
@@ -110,8 +114,8 @@ case "${1:-$TIER}" in
     wait_http gateway http://127.0.0.1:9100/healthz 30 || true
     ;;
   all48)
-    start_gateway; start_tts; start_images
-    log "48g 档：网关+TTS+出图常驻；H3/Music3 按需（显存不够同时驻留）"
+    start_gateway; start_tts_custom; start_images
+    log "48g 档：网关+TTS-Custom+出图常驻（出图封顶0.70给TTS留位）；TTS-Base/H3/Music3 按需"
     ;;
   all80)
     start_gateway; start_tts; start_images; start_music
