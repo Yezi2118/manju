@@ -95,9 +95,14 @@ start_music() {
 LLM_DIR="${LLM_DIR:-/root/cloud/models/qwen3-8b}"
 start_llm() {  # 自托管剧本 LLM（错峰用：纯文字阶段在线，出图/视频阶段让位）
   [ -d "$LLM_DIR" ] || { echo "缺 $LLM_DIR，先下载 Qwen3-8B"; return 1; }
+  # bf16 权重 16G：24G 卡 0.88 独占（KV 留 ~3G）；48G 卡 0.48 可与出图/配音共存
+  _LT=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits 2>/dev/null | head -1)
+  if [ -n "${LLM_MEM_FRAC:-}" ]; then _LQ="${LLM_MEM_FRAC}"
+  elif [ "${_LT:-0}" -lt 40000 ]; then _LQ=0.88; else _LQ=0.48; fi
   start_bg llm "$VENV/omni" llm.log -- "$VENV/omni/bin/vllm" serve \
     "$LLM_DIR" --host 127.0.0.1 --port 9107 --trust-remote-code \
-    --gpu-memory-utilization "${LLM_MEM_FRAC:-0.32}" --max-model-len 16384
+    --served-model-name qwen3-8b \
+    --gpu-memory-utilization "$_LQ" --max-model-len 16384
 }
 start_gateway() {
   GATEWAY_PORT="${GATEWAY_PORT:-9100}" GATEWAY_TOKEN="${GATEWAY_TOKEN:-}" \

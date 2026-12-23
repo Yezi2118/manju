@@ -106,6 +106,7 @@ def _ensure_images() -> None:
     with _SWAP_LOCK:
         if _port_up(9101):
             return
+        _stop_llm()
         _run_swap_script("image_prep.sh", timeout=540)
 
 
@@ -116,7 +117,30 @@ def _ensure_tts() -> None:
     with _SWAP_LOCK:
         if _port_up(9103):
             return
+        _stop_llm()
         _run_swap_script("voice_prep.sh", timeout=420)
+
+
+def _stop_llm() -> None:
+    """停自托管 LLM，给出图/配音/视频让显存（bf16 8B 权重 16G，24G 卡无法共存）。"""
+    if not _port_up(9107):
+        return
+    subprocess.run(["bash", str(DEPLOY_DIR / "service_stop.sh"), "llm"],
+                   timeout=90, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    for _ in range(24):
+        if not _port_up(9107):
+            return
+        time.sleep(5)
+
+
+def _ensure_llm() -> None:
+    """LLM 请求前：确保 9107 在线；显存不够时由 llm_prep.sh 先停出图/配音（错峰）。"""
+    if not AUTOSWAP or _port_up(9107):
+        return
+    with _SWAP_LOCK:
+        if _port_up(9107):
+            return
+        _run_swap_script("llm_prep.sh", timeout=900)
 
 
 def _video_window() -> None:
@@ -552,6 +576,7 @@ async def music_proxy(rest: str, request: Request):
 @app.api_route("/llm/{rest:path}", methods=["POST", "GET"])
 async def llm_proxy(rest: str, request: Request):
     _auth(request)
+    await asyncio.to_thread(_ensure_llm)
     body = await request.body()
     headers = {"Content-Type": request.headers.get("content-type", "application/json"),
                "Authorization": request.headers.get("authorization", "")}
