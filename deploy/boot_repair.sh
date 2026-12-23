@@ -58,6 +58,13 @@ if [ -d /root/cloud/deploy-latest ]; then
   chmod +x /root/deploy/*.sh 2>/dev/null || true
   log "deploy-latest synced from cloud storage"
 fi
+# 出图服务 zmq 崩溃补丁：sglang broker 偶发 spurious EAGAIN 带崩 lifespan（已修 scheduler_client.py）
+if [ -f /root/deploy/patches/scheduler_client.py ]; then
+  SP=/root/deploy/venvs/images/lib/python3.11/site-packages/sglang/multimodal_gen/runtime
+  if [ -d "$SP" ] && ! grep -q "except zmq.Again" "$SP/scheduler_client.py" 2>/dev/null; then
+    cp -f /root/deploy/patches/scheduler_client.py "$SP/scheduler_client.py" && log "sglang zmq patch installed"
+  fi
+fi
 if [ -f /root/deploy/autostart.off ]; then
   log "autostart disabled by flag"
 else
