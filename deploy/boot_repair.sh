@@ -56,6 +56,8 @@ if [ -d /root/cloud/deploy-latest ]; then
     cp -f "$f" /root/deploy/ 2>/dev/null || true
   done
   chmod +x /root/deploy/*.sh 2>/dev/null || true
+  mkdir -p /root/deploy/patches
+  [ -f /root/cloud/deploy-latest/patches_scheduler_client.py ] && cp -f /root/cloud/deploy-latest/patches_scheduler_client.py /root/deploy/patches/scheduler_client.py
   log "deploy-latest synced from cloud storage"
 fi
 # 出图服务 zmq 崩溃补丁：sglang broker 偶发 spurious EAGAIN 带崩 lifespan（已修 scheduler_client.py）
