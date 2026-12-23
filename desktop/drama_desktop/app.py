@@ -12771,8 +12771,24 @@ def _handle_ref_rollback(self, body=None):
     if not src:
         return {"ok": False, "error": "找不到版本文件：%s%s" % (name, version)}
     final = _find(name)
-    if not final:
-        return {"ok": False, "error": "找不到当前定稿：%s.*" % name}
+    if final is None:
+        # 定稿不存在（被删除/清空）也能回退：直接把版本复制为定稿
+        import shutil
+        dst = os.path.join(d, name + os.path.splitext(src)[1])
+        shutil.copyfile(src, dst)
+        try:
+            os.utime(dst, None)
+        except Exception:
+            pass
+        rebind = {"ok": False}
+        try:
+            rebind = self.auto_bind_shot_refs(params, overwrite=False)
+        except Exception as _re2:
+            rebind = {"ok": False, "error": str(_re2)[:200]}
+        self._log("参考图定稿恢复：%s ← %s（此前无定稿）" % (name, os.path.basename(src)), "info")
+        return {"ok": True, "final": dst, "restored_from": src,
+                "archived_to": None, "rebind": rebind,
+                "desc": "已恢复 %s 的定稿 ← %s（此前无定稿）" % (name, os.path.basename(src))}
     if os.path.abspath(src) == os.path.abspath(final):
         return {"ok": True, "unchanged": True, "final": final,
                 "desc": "该版本已是当前定稿"}
@@ -12838,51 +12854,71 @@ def _handle_ref_delete(self, body=None):
     target = _find(name + version) if version else _find(name)
     if not target:
         return {"ok": False, "error": "找不到要删除的文件：%s%s" % (name, version)}
-    if os.path.abspath(target) != os.path.abspath(d):
-        # 双保险：目标必须就在 refs/<kind>/ 这一层
-        if not os.path.dirname(os.path.abspath(target)) == os.path.abspath(d):
-            return {"ok": False, "error": "目标路径异常，已拒绝删除"}
+    # 双保险：目标必须就在 refs/<kind>/ 这一层
+    if os.path.dirname(os.path.abspath(target)) != os.path.abspath(d):
+        return {"ok": False, "error": "目标路径异常，已拒绝删除"}
     if version:
         os.remove(target)
         self._log("参考图版本已删除：%s%s" % (name, version), "warn")
         return {"ok": True, "deleted": os.path.basename(target),
                 "desc": "已删除 %s%s" % (name, version)}
-    # 删当前定稿：让 mtime 最新的 _vN 顶上（重命名为定稿名，绑定不断）
-    cands = []
-    for fn in os.listdir(d):
-        b = os.path.splitext(fn)[0]
-        if b.startswith(name + "_v") and re.match(r"^%s_v\d+$" % re.escape(name), b) \
-                and os.path.splitext(fn)[1].lower() in exts:
-            cands.append(os.path.join(d, fn))
-    promoted = None
-    if cands:
-        cands.sort(key=lambda p: os.path.getmtime(p), reverse=True)
-        promoted = cands[0]
-        dst_final = _find(name)
-        if dst_final is None:
-            dst_final = os.path.join(d, name + os.path.splitext(promoted)[1])
-        if os.path.abspath(promoted) != os.path.abspath(dst_final):
-            os.remove(target)
-            os.rename(promoted, dst_final)
-            try:
-                os.utime(dst_final, None)
-            except Exception:
-                pass
-    else:
-        os.remove(target)
+    # 删当前定稿：**真删除**（不自动顶上）。引用它的分镜槽同步清空，
+    # 由用户在参考选择器里重新挑一版（此前「自动顶上」会让绿框永不消失，违背删除预期）
+    os.remove(target)
+    deleted_base = os.path.basename(target)
+    cleared = 0
+    try:
+        cleared = self._clear_refs_pointing_to(kind, name)
+    except Exception as _ce:
+        self._log("清理引用槽失败：%s" % str(_ce)[:150], "warn")
     rebind = {"ok": False}
     try:
         rebind = self.auto_bind_shot_refs(params, overwrite=False)
     except Exception as _re:
         rebind = {"ok": False, "error": str(_re)[:200]}
-    self._log("参考图当前定稿已删除：%s%s%s" % (
-        name, version,
-        ("，由 %s 顶上" % os.path.basename(promoted)) if promoted else "（无版本可顶，已清空）"), "warn")
-    return {"ok": True, "deleted": os.path.basename(target),
-            "promoted": os.path.basename(promoted) if promoted else None,
-            "rebind": rebind,
-            "desc": ("已删除当前定稿，由 %s 顶上" % os.path.basename(promoted)) if promoted
-                    else "已删除当前定稿（无历史版本可顶）"}
+    self._log("参考图当前定稿已删除：%s（无定稿状态；引用槽已清 %s 处）"
+              % (name, cleared), "warn")
+    return {"ok": True, "deleted": deleted_base, "promoted": None,
+            "cleared_slots": cleared, "rebind": rebind,
+            "desc": "已删除当前定稿（该资产暂无定稿；分镜台引用已清空，需重新选一版）"}
+
+
+def _clear_refs_pointing_to(self, kind, name):
+    """把 shots_meta 里指向 <name>.png 的参考槽清空，返回清理的槽位数。"""
+    try:
+        csvp = self.csv_path(self._load_settings())
+        meta = storyboard.read_meta(csvp) or {}
+    except Exception:
+        return 0
+    bad = {name.lower(), (name + ".png").lower()}
+    n = 0
+    for sid, slot in list(meta.items()):
+        if not isinstance(slot, dict):
+            continue
+        slot2 = dict(slot)
+        touched = False
+        if kind == "character":
+            refs = slot2.get("ref_image")
+            if isinstance(refs, list) and refs:
+                keep = [r for r in refs
+                        if str(r or "").strip().lower() not in bad]
+                if len(keep) != len(refs):
+                    slot2["ref_image"] = keep if keep else [""]
+                    touched = True
+        else:
+            sc = str(slot2.get("ref_scene") or "").strip().lower()
+            if sc in bad:
+                slot2.pop("ref_scene", None)
+                touched = True
+        if touched:
+            meta[sid] = slot2
+            n += 1
+    if n:
+        try:
+            storyboard.write_meta(csvp, meta)
+        except Exception:
+            pass
+    return n
 
 
 App.handle_ref_delete = _handle_ref_delete

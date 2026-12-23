@@ -188,7 +188,7 @@ export function RefRollbackModal({ visible, onClose }: {
       okType: 'danger',
       cancelText: '取消',
       content: isFinal
-        ? '删除后最近的历史版本会自动顶上成为定稿（分镜台不断链）。此操作不可恢复。'
+        ? '删除后该资产暂无定稿，分镜台里引用它的镜头需重新选一版。此操作不可恢复。'
         : '这一版将从磁盘删除，不再出现在选择器和版本列表里。此操作不可恢复。',
       onOk: async () => {
         setDelBusy(`${kind}/${name}${version}`);
