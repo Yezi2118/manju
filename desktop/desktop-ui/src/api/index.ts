@@ -461,6 +461,11 @@ export interface RefRollbackResult {
 export const refsRollback = (body: { kind: 'character' | 'scene'; name: string; version: string }) =>
   post<RefRollbackResult>('/api/refs/rollback', body, 60000);
 
+/** 删除某个参考图版本（不可恢复）。version="" 删当前定稿，最近的旧版自动顶上。 */
+export const refsDelete = (body: { kind: 'character' | 'scene'; name: string; version: string }) =>
+  post<{ ok: boolean; error?: string; desc?: string; deleted?: string; promoted?: string | null }>(
+    '/api/refs/delete', body, 60000);
+
 
 
 export const getShots = () => api<ShotsPayload>('/api/shots');

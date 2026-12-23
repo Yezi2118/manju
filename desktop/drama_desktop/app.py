@@ -5160,6 +5160,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(self.app.handle_refs_autobind(body))
             if p == "/api/refs/rollback":
                 return self._json(self.app.handle_ref_rollback(body))
+            if p == "/api/refs/delete":
+                return self._json(self.app.handle_ref_delete(body))
             if p == "/api/run":
                 return self._json(self.app.handle_run(body))
             if p == "/api/stop":
@@ -12801,6 +12803,89 @@ def _handle_ref_rollback(self, body=None):
 
 
 App.handle_ref_rollback = _handle_ref_rollback
+
+
+def _handle_ref_delete(self, body=None):
+    """删除某个参考图版本（版本中心清理用）。
+
+    body: {kind: "character"|"scene", name: "祝青梧", version: "_v3"|""}
+      · version="" 表示删当前定稿：删前会把 mtime 最新的 _vN 重命名为定稿顶上
+        （绑定文件名不变，分镜台不断链）；没有任何 _vN 时才会真删空。
+    不可恢复（无回收站），前端必须二次确认。
+    """
+    body = body or {}
+    kind = "scene" if str(body.get("kind") or "").strip().lower() == "scene" else "character"
+    name = re.sub(r'[\\/:*?"<>|]+', "_", str(body.get("name") or "").strip())
+    version = str(body.get("version") or "").strip()
+    if version and not re.match(r"^_v\d+$", version):
+        return {"ok": False, "error": "版本号格式应为 _vN（如 _v3）"}
+    if not name:
+        return {"ok": False, "error": "缺少资产名"}
+    params = self._load_settings()
+    ep = self.episode_dir(params)
+    d = os.path.join(ep, "refs", kind)
+    if not os.path.isdir(d):
+        return {"ok": False, "error": "目录不存在：%s" % d}
+    exts = (".png", ".jpg", ".jpeg", ".webp", ".bmp")
+
+    def _find(stem):
+        for fn in sorted(os.listdir(d)):
+            b = os.path.splitext(fn)[0]
+            if b == stem and os.path.splitext(fn)[1].lower() in exts:
+                return os.path.join(d, fn)
+        return None
+
+    target = _find(name + version) if version else _find(name)
+    if not target:
+        return {"ok": False, "error": "找不到要删除的文件：%s%s" % (name, version)}
+    if os.path.abspath(target) != os.path.abspath(d):
+        # 双保险：目标必须就在 refs/<kind>/ 这一层
+        if not os.path.dirname(os.path.abspath(target)) == os.path.abspath(d):
+            return {"ok": False, "error": "目标路径异常，已拒绝删除"}
+    if version:
+        os.remove(target)
+        self._log("参考图版本已删除：%s%s" % (name, version), "warn")
+        return {"ok": True, "deleted": os.path.basename(target),
+                "desc": "已删除 %s%s" % (name, version)}
+    # 删当前定稿：让 mtime 最新的 _vN 顶上（重命名为定稿名，绑定不断）
+    cands = []
+    for fn in os.listdir(d):
+        b = os.path.splitext(fn)[0]
+        if b.startswith(name + "_v") and re.match(r"^%s_v\d+$" % re.escape(name), b) \
+                and os.path.splitext(fn)[1].lower() in exts:
+            cands.append(os.path.join(d, fn))
+    promoted = None
+    if cands:
+        cands.sort(key=lambda p: os.path.getmtime(p), reverse=True)
+        promoted = cands[0]
+        dst_final = _find(name)
+        if dst_final is None:
+            dst_final = os.path.join(d, name + os.path.splitext(promoted)[1])
+        if os.path.abspath(promoted) != os.path.abspath(dst_final):
+            os.remove(target)
+            os.rename(promoted, dst_final)
+            try:
+                os.utime(dst_final, None)
+            except Exception:
+                pass
+    else:
+        os.remove(target)
+    rebind = {"ok": False}
+    try:
+        rebind = self.auto_bind_shot_refs(params, overwrite=False)
+    except Exception as _re:
+        rebind = {"ok": False, "error": str(_re)[:200]}
+    self._log("参考图当前定稿已删除：%s%s%s" % (
+        name, version,
+        ("，由 %s 顶上" % os.path.basename(promoted)) if promoted else "（无版本可顶，已清空）"), "warn")
+    return {"ok": True, "deleted": os.path.basename(target),
+            "promoted": os.path.basename(promoted) if promoted else None,
+            "rebind": rebind,
+            "desc": ("已删除当前定稿，由 %s 顶上" % os.path.basename(promoted)) if promoted
+                    else "已删除当前定稿（无历史版本可顶）"}
+
+
+App.handle_ref_delete = _handle_ref_delete
 App.handle_ref_pick_clip = _handle_ref_pick_clip
 App.handle_run = _handle_run
 App.handle_stop = _handle_stop
