@@ -26,6 +26,7 @@ import base64
 import binascii
 import faulthandler
 import asyncio
+from collections import deque
 import json
 import os
 import re
@@ -287,6 +288,7 @@ async def images_generate(request: Request):
                     blob = fr.content
             if blob:
                 item["b64_json"] = base64.b64encode(blob).decode()
+        _persist_handles(out)
         return JSONResponse(content=out, status_code=r.status_code)
     # i2i：桌面端发的是 data URI 数组 → SGLang 的编辑端点吃 multipart 文件
     files, blobs = [], []
@@ -311,10 +313,39 @@ async def images_generate(request: Request):
         r = _i2i()
     if r.status_code >= 400:
         raise HTTPException(status_code=r.status_code, detail=f"出图上游错误：{r.text[:400]}")
-    return JSONResponse(content=r.json())
+    out = r.json()
+    _persist_handles(out)
+    return JSONResponse(content=out)
 
 
 # ── 出视频：MiniMax v2 协议 → vLLM-Omni /v1/videos 或 ComfyUI（后台执行）──
+def _persist_handles(out: dict) -> None:
+    """生成图字节留在云机：OUT_DIR 存档 + 响应附带 gateway_file 句柄（i2v 免重传）。"""
+    try:
+        for item in (out or {}).get("data") or []:
+            if not isinstance(item, dict) or item.get("gateway_file"):
+                continue
+            b64 = item.get("b64_json")
+            if not b64:
+                continue
+            blob = base64.b64decode(b64)
+            name = f"gw_{uuid.uuid4().hex[:16]}.png"
+            (OUT_DIR / name).write_bytes(blob)
+            item["gateway_file"] = name
+    except Exception:
+        pass
+
+
+def _first_frame_blob(image_uri: str) -> bytes:
+    """首帧解析：gateway: 句柄直接读云端存档，免上行。"""
+    if str(image_uri).startswith("gateway:"):
+        p = OUT_DIR / str(image_uri).split("gateway:", 1)[1]
+        return p.read_bytes()
+    if str(image_uri).startswith("data:"):
+        return _decode_data_uri(image_uri)
+    return _client.get(image_uri).content
+
+
 def _png_size(blob: bytes):
     if blob[:8] == b"\x89PNG\r\n\x1a\n" and blob[12:16] == b"IHDR":
         return int.from_bytes(blob[16:20], "big"), int.from_bytes(blob[20:24], "big")
@@ -325,8 +356,7 @@ def _comfy_size(body: dict, image_uri: str | None):
     size = _ratio_size(body.get("ratio"))
     w, h = (int(x) for x in size.split("x")) if size else (1344, 768)
     if image_uri and str(body.get("ratio") or "") == "adaptive":
-        blob = _decode_data_uri(image_uri) if image_uri.startswith("data:") else _client.get(image_uri).content
-        dims = _png_size(blob)
+        dims = _png_size(_first_frame_blob(image_uri))
         if dims:
             w, h = max(32, dims[0] // 32 * 32), max(32, dims[1] // 32 * 32)
     return w, h
@@ -370,7 +400,7 @@ def _comfy_drive(task_id: str, prompt: str, body: dict, image_uri: str | None) -
     length = _frames_for(body.get("duration") or 5)
     input_name = None
     if image_uri:
-        blob = _decode_data_uri(image_uri) if image_uri.startswith("data:") else _client.get(image_uri).content
+        blob = _first_frame_blob(image_uri)
         input_name = f"h3_{task_id}.png"
         COMFY_INPUT.mkdir(parents=True, exist_ok=True)
         (COMFY_INPUT / input_name).write_bytes(blob)
@@ -461,6 +491,9 @@ async def h3_create(request: Request):
             payload["size"] = size
         payload["frames"] = _frames_for(body.get("duration") or 5)
         if image_uri:
+            if str(image_uri).startswith("gateway:"):
+                blob = _first_frame_blob(image_uri)
+                image_uri = "data:image/png;base64," + base64.b64encode(blob).decode()
             payload["image"] = image_uri  # data URI 直传；字段名待现场核实（README）
         r = _client.post(f"{UP_H3}/v1/videos", json=payload)
         ct = r.headers.get("content-type", "")
@@ -603,6 +636,69 @@ async def llm_proxy(rest: str, request: Request):
         r = _client.post(f"{UP_LLM}/{rest}", content=body, headers=headers)
     return Response(content=r.content, status_code=r.status_code,
                     media_type=r.headers.get("content-type", "application/json"))
+
+
+_batch_queue = deque()
+_BATCH_WORKER = {"running": False}
+
+
+def _batch_worker() -> None:
+    """批量视频串行执行：整批共用一次显存交接，GPU 镜间零等待。"""
+    while _batch_queue:
+        tid, t = _batch_queue.popleft()
+        rec = _tasks.get(tid) or {}
+        rec["status"] = "running"
+        _save_tasks()
+        try:
+            prompt = str(t.get("prompt") or "")
+            image_uri = ("gateway:" + str(t["gateway_file"])) if t.get("gateway_file") else None
+            body = {"duration": t.get("duration") or 5, "ratio": t.get("ratio") or "adaptive"}
+            mp4 = _comfy_drive(tid, prompt, body, image_uri)
+            out = OUT_DIR / f"{tid}.mp4"
+            out.write_bytes(mp4)
+            rec["status"], rec["file"] = "succeeded", out.name
+        except Exception as e:  # noqa: BLE001
+            rec["status"], rec["error"] = "failed", str(e)[:500]
+        _save_tasks()
+    _BATCH_WORKER["running"] = False
+
+
+@app.post("/v2/video_batch")
+async def h3_batch(request: Request):
+    _auth(request)
+    body = await request.json()
+    tasks_in = body.get("tasks") or []
+    if not isinstance(tasks_in, list) or not tasks_in:
+        raise HTTPException(status_code=400, detail="tasks 不能为空")
+    await asyncio.to_thread(_video_window)
+    ids = []
+    for t in tasks_in:
+        if not isinstance(t, dict):
+            continue
+        tid = uuid.uuid4().hex[:16]
+        with _lock:
+            _tasks[tid] = {"status": "queued", "created": time.time(),
+                           "prompt": str(t.get("prompt") or "")[:120], "error": ""}
+        ids.append(tid)
+        _batch_queue.append((tid, t))
+    _save_tasks()
+    if not _BATCH_WORKER["running"]:
+        _BATCH_WORKER["running"] = True
+        threading.Thread(target=_batch_worker, daemon=True).start()
+    return {"ok": True, "task_ids": ids}
+
+
+@app.post("/upload/{name}")
+async def upload_file(name: str, request: Request):
+    """资产回填通道：仅接受 gw_NNN.png 句柄档命名，供「数据不出云机」补建存档。"""
+    _auth(request)
+    if not re.fullmatch(r"gw_[0-9]{1,4}\.png", name):
+        raise HTTPException(status_code=400, detail="非法文件名")
+    blob = await request.body()
+    if not blob:
+        raise HTTPException(status_code=400, detail="空请求体")
+    (OUT_DIR / name).write_bytes(blob)
+    return {"ok": True, "name": name, "size": len(blob)}
 
 
 @app.get("/files/{name}")
