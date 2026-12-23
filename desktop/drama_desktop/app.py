@@ -3063,6 +3063,34 @@ class App(object):
                 return self.job_plan[0]
             return None
 
+    def _collapse_i2v_batch(self, plan, params):
+        """把 ≥2 个 (i2v, 镜号) 步骤折叠成一个 (i2v, "batch") —— 走 /v2/video_batch。
+
+        条件：视频通道 = minimax_h3 且配了本地/隧道端点，且未显式关闭
+        （settings.i2v_batch_enable=0 关闭）。折叠后 12 镜一次显存交接，
+        GPU 镜间零等待 —— 这是「一集 1 小时」目标的最大杠杆。
+        """
+        try:
+            if str((params or {}).get("i2v_batch_enable") or "1").strip().lower() in ("0", "false", "off", "no"):
+                return plan
+            if str((minimax_h3.cfg(params or {})).get("local_endpoint") or "").strip() == "":
+                return plan
+            idx = [i for i, (k, s) in enumerate(plan)
+                   if k == "i2v" and isinstance(s, int)]
+            if len(idx) < 2:
+                return plan
+            first, last = idx[0], idx[-1]
+            n = len(idx)
+            new_plan = list(plan[:first]) + [("i2v", "batch")] + list(plan[last + 1:])
+            with self.lock:
+                self.pipeline_log.append({
+                    "level": "info",
+                    "text": "i2v 批量折叠：%d 镜合并为一次云机批量任务（/v2/video_batch）" % n,
+                })
+            return new_plan
+        except Exception:
+            return plan
+
     def start_plan(self, plan, mode, params):
         """plan = [(stage_key, shot_index or None), ...]
 
@@ -3070,6 +3098,7 @@ class App(object):
            `busy()` 检查到 `start_plan` 之间隔着参数校验、门闸、网络请求，
            两个请求可以同时通过检查再各起一个线程。互斥的最终裁决在这里。
         """
+        plan = self._collapse_i2v_batch(plan, params)
         with self.lock:
             if self._active or (self.job is not None and
                                 self.job.snapshot()["state"] in
@@ -3978,6 +4007,23 @@ class App(object):
                 })
             return
         if stage.get("key") in ("i2v", "t2v") and _vch == "minimax_h3":
+            if shot == "batch":
+                # ⭐ 整批 i2v：/v2/video_batch 一次显存交接跑全部镜
+                self.job = None
+                out = _run_i2v_batch(self, params)
+                n_ok = len(out.get("items") or [])
+                n_err = len(out.get("errors") or [])
+                with self.lock:
+                    self.pipeline_log.append({
+                        "level": "ok" if out.get("ok") else "warn",
+                        "text": "i2v 批量完成：成功 %d 镜，失败 %d 镜%s"
+                                % (n_ok, n_err,
+                                   ("；跳过 %d 镜（无首帧）" % len(out.get("skipped") or [])) if out.get("skipped") else ""),
+                    })
+                if not out.get("ok") and n_ok == 0:
+                    raise WorkflowError("i2v 批量全部失败：%s"
+                                        % "；".join(str(e.get("error") or "")[:120] for e in (out.get("errors") or [])[:3]))
+                return
             if shot is None:
                 raise WorkflowError("MiniMax H3 图生视频需要指定镜号")
             if not minimax_h3.key_ready(params) and not minimax_h3.cfg(params).get("dry_run"):
@@ -4136,7 +4182,28 @@ class App(object):
         #    DramaVoiceAll 同一份「audio/镜NNN.wav」约定，命名与缓存指纹保持一致。
         if stage.get("key") == "voice" and str((params or {}).get("tts_channel") or "").strip().lower() == "qwen3":
             if shot is None:
-                raise WorkflowError("Qwen3-TTS 配音需要指定镜号")
+                # 批量配音：对所有带台词的镜逐个合成（原先直接报「需要指定镜号」，
+                # 用户单独点配音阶段就被挡住；这里补齐整集循环）
+                rows_all = storyboard.read_shots(self.csv_path(None)) or []
+                shots_all = []
+                for r_ in rows_all:
+                    try:
+                        n_ = int(str(r_.get("镜号") or "").strip())
+                    except Exception:
+                        continue
+                    if str(r_.get("台词") or "").strip():
+                        shots_all.append(n_)
+                if not shots_all:
+                    raise WorkflowError("没有带台词的镜可配音（先拆镜并填台词）")
+                for n_ in shots_all:
+                    path_ = _run_voice_qwen3(self, n_)
+                    with self.lock:
+                        self.pipeline_log.append({
+                            "level": "ok",
+                            "text": "第 %s 镜已 Qwen3-TTS 配音：%s"
+                                    % (n_, os.path.basename(path_)),
+                        })
+                return
             self.job = None
             path = _run_voice_qwen3(self, shot)
             with self.lock:
@@ -4781,7 +4848,7 @@ class App(object):
                     if (STAGE_BY_KEY.get(k) or {}).get("loop"))),
                 "current_step": ({"stage": step[0],
                                   "stage_name": STAGE_BY_KEY[step[0]]["name"],
-                                  "shot": step[1]} if step else None),
+                                  "shot": step[1] if isinstance(step[1], int) else None} if step else None),
                 # 旁路任务（定妆照/场景图等同步请求）：运行中的 + 最近完成的
                 "side_tasks": [dict(x) for x in (
                     [y for y in self.side_tasks if y.get("state") == "running"]
@@ -6442,6 +6509,188 @@ def _run_i2v_minimax_h3(self, shot):
         raise WorkflowError("MiniMax H3 生视频失败（第 %s 镜）：%s" % (shot, _last_err))
     dst = _save_video_bytes(raw, os.path.join(clips_dir, "镜%03d" % int(shot)))
     return dst
+
+
+def _run_i2v_batch(self, params=None):
+    """整批 i2v：POST /v2/video_batch（一次显存交接跑全部镜），轮询取回落盘 clips/。
+
+    首帧优先云端句柄（meta.gateway_file，免上行）；无句柄但本机有分镜图 →
+    回填为 gw_<镜号>.png 再用（网关 /upload 仅收 gw_NNN.png 命名）。
+    镜单：job_params.only_shots 优先；否则全部「有图或句柄」的镜。
+    返回 {"ok", "items":[{shot,path}], "errors":[{shot,error}]}。
+    """
+    import urllib.parse
+    import urllib.request
+    params = dict(params or self.settings or {})
+    base = str(minimax_h3.cfg(params).get("local_endpoint") or "").strip().rstrip("/")
+    if not base:
+        raise WorkflowError(
+            "批量出视频需要本地/隧道视频端点（minimax_h3_local_endpoint，"
+            "如 http://127.0.0.1:9100）")
+    job_params = getattr(self, "job_params", {}) or {}
+    sel = str(job_params.get("only_shots") or "").strip()
+    want = None
+    if sel:
+        try:
+            want = [int(x) for x in sel.replace("，", ",").split(",") if x.strip()]
+        except ValueError:
+            want = None
+    csvp = self.csv_path(params)
+    ep = self.episode_dir(params)
+    clips_dir = os.path.join(ep, "clips")
+    shots_dir = os.path.join(ep, "shots")
+    try:
+        meta = storyboard.read_meta(csvp) or {}
+    except Exception:
+        meta = {}
+    try:
+        rows = {}
+        for r_ in (storyboard.read_shots(csvp) or []):
+            try:
+                rows[int(str(r_.get("镜号") or 0))] = r_
+            except Exception:
+                continue
+    except Exception:
+        rows = {}
+    os.makedirs(clips_dir, exist_ok=True)
+
+    def _img_of(shot):
+        for ext in (".png", ".jpg", ".jpeg", ".webp"):
+            cand = os.path.join(shots_dir, "镜%03d%s" % (int(shot), ext))
+            if os.path.isfile(cand):
+                return cand
+        return None
+
+    candidates = want or []
+    if not candidates:
+        for shot in sorted(rows):
+            slot0 = meta.get(str(shot)) or meta.get(int(shot)) or {}
+            if _img_of(shot) or str(slot0.get("gateway_file") or "").strip():
+                candidates.append(shot)
+    if not candidates:
+        raise WorkflowError(
+            "没有可批量出视频的镜（需每镜已出图或挂云端句柄）。→ 先跑逐镜出图。")
+
+    key = str(minimax_h3.cfg(params).get("api_key") or "local")
+    headers_auth = {"Authorization": "Bearer %s" % key}
+
+    def _json_req(url, payload=None, method="GET", timeout=60, extra_headers=None):
+        data = json.dumps(payload, ensure_ascii=False).encode("utf-8") if payload is not None else None
+        hdrs = {"Content-Type": "application/json"}
+        hdrs.update(headers_auth)
+        if extra_headers:
+            hdrs.update(extra_headers)
+        req = urllib.request.Request(url, data=data, method=method, headers=hdrs)
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8", "replace"))
+
+    tasks, plan_shots, skips = [], [], []
+    for shot in candidates:
+        shot = int(shot)
+        row = rows.get(shot) or {}
+        prompt = _shot_prompt_for(
+            row, params.get("style_preset"), params.get("style"),
+            params.get("consistency_anchor") or "",
+        ) or str(row.get("画面描述") or row.get("prompt") or "") or ("漫剧镜头 %s" % shot)
+        slot = meta.get(str(shot)) or {}
+        try:
+            prompt = _gate_prompt_person_action(self, params, prompt, shot=shot, slot=slot, force=True)
+            try:
+                prompt = stylepacks.inject_style_trigger(prompt, params)
+            except Exception:
+                pass
+        except Exception:
+            pass
+        try:
+            dur = int(float(str(slot.get("vid_duration") or params.get("vid_duration")
+                              or params.get("i2v_v2_duration") or 5)))
+        except Exception:
+            dur = 5
+        dur = minimax_h3.clamp_duration(dur)
+        handle = str(slot.get("gateway_file") or "").strip()
+        if not handle:
+            img = _img_of(shot)
+            if img:
+                name = "gw_%03d.png" % shot
+                try:
+                    with open(img, "rb") as f:
+                        blob = f.read()
+                    req = urllib.request.Request("%s/upload/%s" % (base, name),
+                                                 data=blob, method="POST",
+                                                 headers=headers_auth)
+                    with urllib.request.urlopen(req, timeout=180) as resp:
+                        resp.read()
+                    handle = name
+                    self._log("首帧回填云机 %s（镜 %s）" % (name, shot), "info")
+                except Exception as _ue:
+                    skips.append({"shot": shot, "error": "首帧回填失败：%s" % str(_ue)[:120]})
+                    continue
+        if not handle:
+            skips.append({"shot": shot, "error": "无首帧（本机无分镜图且无云端句柄）"})
+            continue
+        plan_shots.append(shot)
+        tasks.append({"prompt": prompt, "gateway_file": handle,
+                      "duration": dur, "ratio": "adaptive"})
+    if not tasks:
+        raise WorkflowError("批量出视频没有可提交的任务（首帧全缺失）")
+    self._log("i2v 批量提交 %d 镜（一次显存交接，镜间零等待）" % len(tasks), "info")
+    obj = _json_req(base + "/v2/video_batch", {"tasks": tasks}, method="POST", timeout=180)
+    ids = list(obj.get("task_ids") or [])
+    if len(ids) != len(tasks):
+        self._log("批量端点返回 %d 个 task_id（提交 %d 镜）" % (len(ids), len(tasks)), "warn")
+    results = [{"shot": s, "task_id": t, "status": "queued"}
+               for s, t in zip(plan_shots, ids)]
+    deadline = time.time() + max(600, 900 * max(1, len(tasks)))
+    pending = {r["task_id"] for r in results}
+    items, errors = [], []
+    while pending and time.time() < deadline:
+        time.sleep(5)
+        for r in results:
+            if r["status"] in ("done", "failed") or r["task_id"] not in pending:
+                continue
+            try:
+                q = _json_req(base + "/v2/query/video_generation/"
+                              + urllib.parse.quote(str(r["task_id"])), timeout=30)
+            except Exception as e:
+                r["tries"] = r.get("tries", 0) + 1
+                if r["tries"] > 6:
+                    r["status"] = "failed"
+                    errors.append({"shot": r["shot"], "error": str(e)[:200]})
+                    pending.discard(r["task_id"])
+                continue
+            task = q.get("task") if isinstance(q.get("task"), dict) else {}
+            st = str(task.get("status") or q.get("status") or "").lower()
+            if st in ("succeeded", "success", "ok", "finished", "done"):
+                url = (task.get("file") or {}).get("download_url") \
+                    if isinstance(task.get("file"), dict) else None
+                url = url or task.get("video_url") or (task.get("content") or {}).get("url")
+                if not url:
+                    r["status"] = "failed"
+                    errors.append({"shot": r["shot"], "error": "任务成功但无成片地址"})
+                    pending.discard(r["task_id"])
+                    continue
+                try:
+                    req = urllib.request.Request(url, headers=headers_auth)
+                    with urllib.request.urlopen(req, timeout=600) as resp:
+                        raw = resp.read()
+                    dst = _save_video_bytes(raw, os.path.join(clips_dir, "镜%03d" % int(r["shot"])))
+                    items.append({"shot": r["shot"], "path": dst})
+                    self._log("第 %s 镜批量视频已落盘：%s" % (r["shot"], os.path.basename(dst)), "ok")
+                    r["status"] = "done"
+                except Exception as e:
+                    r["status"] = "failed"
+                    errors.append({"shot": r["shot"], "error": str(e)[:200]})
+                pending.discard(r["task_id"])
+            elif st in ("failed", "cancelled", "canceled", "error"):
+                r["status"] = "failed"
+                errors.append({"shot": r["shot"],
+                               "error": str(task.get("error") or q.get("error") or "云机任务失败")[:200]})
+                pending.discard(r["task_id"])
+    for r in results:
+        if r["status"] == "queued":
+            errors.append({"shot": r["shot"], "error": "批量任务超时未完成"})
+    return {"ok": bool(items), "items": items, "errors": errors,
+            "skipped": skips, "submitted": len(tasks)}
 
 
 def _img_channel_for_run(params):
