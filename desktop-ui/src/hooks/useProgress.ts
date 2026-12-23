@@ -58,3 +58,24 @@ export const STATE_LABEL: Record<string, string> = {
   idle: '空闲', running: '执行中', done: '已完成',
   error: '出错', stopped: '已停止', starting: '启动中',
 };
+
+/** 旁路任务（定妆照/场景图等）是否在跑 */
+export function runningSideTasks(s: Snapshot | null | undefined) {
+  return (s?.side_tasks || []).filter((t) => t.state === 'running');
+}
+
+/** 任意任务在跑？（pipeline 或旁路）—— 顶栏 pill 的唯一判据 */
+export function anyTaskRunning(s: Snapshot | null | undefined): boolean {
+  const st = s?.pipeline_state;
+  return st === 'running' || st === 'starting' || runningSideTasks(s).length > 0;
+}
+
+/** 旁路任务的展示文案：「定妆照生成 · 32s」；多条时只取第一条 + 计数 */
+export function sideTaskText(s: Snapshot | null | undefined): string {
+  const run = runningSideTasks(s);
+  if (!run.length) return '';
+  const t = run[0];
+  const el = t.elapsed != null ? `${Math.round(t.elapsed)}s` : '…';
+  const more = run.length > 1 ? ` 等 ${run.length} 项` : '';
+  return `${t.name} · ${el}${more}`;
+}

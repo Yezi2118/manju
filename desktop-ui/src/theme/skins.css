@@ -1435,6 +1435,71 @@ html.skin-anim * {
 .drama-vcreate-card--remix .drama-vcreate-card-art {
   background: linear-gradient(165deg, #a855f7 0%, #d946ef 45%, #f472b6 100%);
 }
+.drama-vcreate-card--resume .drama-vcreate-card-art {
+  background: linear-gradient(165deg, #0f766e 0%, #14b8a6 48%, #5eead4 100%);
+}
+/* 继续创作主卡：通栏 + 横向布局，艺术区放项目真实缩略图 */
+.drama-vcreate-card--featured {
+  grid-column: 1 / -1;
+  min-height: 0;
+  flex-direction: row;
+}
+.drama-vcreate-card--featured .drama-vcreate-card-art {
+  flex: 0 0 58%;
+  min-height: 190px;
+  padding: 18px 22px;
+  justify-content: flex-start;
+}
+.drama-vcreate-card--featured .drama-vcreate-card-body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  padding: 22px 26px;
+}
+.drama-vcreate-card--featured .drama-vcreate-card-art-label {
+  top: 16px;
+  left: 22px;
+  bottom: auto;
+  z-index: 2;
+}
+.drama-vcreate-thumbs {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+  margin-top: 26px;
+  flex-wrap: wrap;
+}
+.drama-vcreate-thumb {
+  width: 86px;
+  height: 122px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 8px 18px rgba(6, 55, 50, 0.28);
+  background: rgba(255, 255, 255, 0.35);
+}
+.drama-vcreate-card-art-badge {
+  position: absolute;
+  right: 18px;
+  top: 14px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  color: #0f766e;
+  font-size: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-left: 3px;
+  box-shadow: 0 6px 14px rgba(6, 55, 50, 0.3);
+}
+.drama-vcreate-card-actions {
+  display: flex;
+  gap: 8px;
+}
 .drama-vcreate-svg {
   width: 118px;
   height: 118px;

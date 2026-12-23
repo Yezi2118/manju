@@ -447,6 +447,20 @@ export interface RefsAutobindResult {
 export const refsAutobind = (body: { overwrite?: boolean } = {}) =>
   post<RefsAutobindResult>('/api/refs/autobind', body, 60000);
 
+/** 版本回退：把定妆照/场景图的某个历史版本（_vN）提升为当前定稿。
+ *  后端会把回退前的定稿归档为新的 _vN，任何一步都可再退回。 */
+export interface RefRollbackResult {
+  ok: boolean;
+  error?: string;
+  desc?: string;
+  final?: string;
+  restored_from?: string;
+  archived_to?: string | null;
+  unchanged?: boolean;
+}
+export const refsRollback = (body: { kind: 'character' | 'scene'; name: string; version: string }) =>
+  post<RefRollbackResult>('/api/refs/rollback', body, 60000);
+
 
 
 export const getShots = () => api<ShotsPayload>('/api/shots');

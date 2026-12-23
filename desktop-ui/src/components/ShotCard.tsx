@@ -5,7 +5,7 @@
    ══════════════════════════════════════════════════════════════════ */
 import { useCallback, useMemo, useRef, useState } from 'react';
 import {
-  Button, Input, InputNumber, Select, Switch, Tag, TextArea, Tooltip, Typography,
+  Button, Dropdown, Input, InputNumber, Select, Switch, Tag, TextArea, Tooltip, Typography,
 } from '@douyinfe/semi-ui';
 import { SeedField } from './SeedField';
 import {
@@ -128,6 +128,29 @@ function charNames(s: Shot): string[] {
   if (Array.isArray(v)) return v.length ? v.map((x) => String(x ?? '')) : [''];
   if (typeof v === 'string' && v) return v.split('|').map((x) => x.trim());
   return [''];
+}
+
+/** 素材库文件按资产分组（去掉 _vN 变体后同名归一组），定稿在前、版本降序。 */
+function groupRefAssets(files: string[] | undefined): {
+  name: string; final?: string; versions: { file: string; n: number }[];
+}[] {
+  const map = new Map<string, { name: string; final?: string; versions: { file: string; n: number }[] }>();
+  for (const f of files || []) {
+    const stem = String(f).replace(/\.(png|jpe?g|webp|bmp)$/i, '');
+    const m = /^(.*?)_v(\d+)$/.exec(stem);
+    const name = m ? m[1] : stem;
+    const n = m ? Number(m[2]) : 0;
+    let e = map.get(name);
+    if (!e) {
+      e = { name, versions: [] };
+      map.set(name, e);
+    }
+    if (m) e.versions.push({ file: String(f), n });
+    else e.final = String(f);
+  }
+  const out = Array.from(map.values());
+  out.forEach((e) => e.versions.sort((a, b) => b.n - a.n));
+  return out;
 }
 
 /** 有参考 / ControlNet 时，提示词宜含人物+动作。 */
@@ -516,6 +539,69 @@ export function ShotCard({ shot, index, total, onMove, onAction, viewCols, colTe
     void doUpload(f, tgt);
   };
 
+  /** 生图参考选择器：从素材库挑定妆照/场景图（含历史版本），代替「只能上传」。 */
+  const pickRefFromLib = (kind: 'character' | 'scene', file: string) => {
+    if (kind === 'character') {
+      const arr = charNames(shot).slice();
+      arr[0] = file;
+      patchShot(index, { ref_image: arr.length ? arr : [file] });
+    } else {
+      patchShot(index, { ref_scene: file });
+    }
+    say(`镜 ${index + 1} 参考已选 ${file}（点保存落盘）`, 'ok', 4000);
+  };
+
+  const refPickerRender = (kind: 'character' | 'scene') => {
+    const files = kind === 'character' ? (refLib?.character || []).map(String) : (refLib?.scene || []).map(String);
+    const groups = groupRefAssets(files);
+    if (!groups.length) {
+      return (
+        <div style={{ padding: '12px 16px', fontSize: 12, lineHeight: 1.7 }}>
+          素材库还没有图片——先用右侧「上传」，或去资产页生成定妆照/场景图
+        </div>
+      );
+    }
+    return (
+      <div style={{
+        maxHeight: 340, overflow: 'auto', padding: 10,
+        display: 'flex', flexDirection: 'column', gap: 10, minWidth: 300,
+      }}>
+        {groups.map((g) => (
+          <div key={g.name}>
+            <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 4 }}>{g.name}</div>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {[...(g.final ? [{ file: g.final, n: 0 }] : []), ...g.versions].map((v) => (
+                <button
+                  key={v.file}
+                  type="button"
+                  onClick={() => pickRefFromLib(kind, v.file)}
+                  title={v.n === 0 ? `${v.file}（当前定稿）` : v.file}
+                  style={{
+                    position: 'relative', width: 52, height: 74, borderRadius: 6,
+                    border: v.n === 0 ? '2px solid var(--semi-color-success)' : '1px solid var(--semi-color-border)',
+                    overflow: 'hidden', padding: 0, cursor: 'pointer', background: 'transparent',
+                  }}
+                >
+                  <img
+                    src={refBase(kind, v.file)}
+                    alt={v.file}
+                    loading="lazy"
+                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                  />
+                  <span style={{
+                    position: 'absolute', left: 0, right: 0, bottom: 0,
+                    background: 'rgba(0,0,0,0.55)', color: '#fff', fontSize: 10,
+                    textAlign: 'center', lineHeight: '14px',
+                  }}>{v.n === 0 ? '定稿' : `v${v.n}`}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  };
+
   const clearRefs = () => {
     patchShot(index, { ref_image: [''], ref_scene: '' });
     say(`镜 ${index + 1} 生图参考已清空（点保存落盘）`, 'info');
@@ -750,44 +836,56 @@ export function ShotCard({ shot, index, total, onMove, onAction, viewCols, colTe
         {(cols.refs) && (
         <div className="drama-sc-col drama-sc-col-refs">
           <div className="drama-sc-droppair">
-            <div
-              className={`drama-sc-dropzone${needed ? ' is-needed' : ''}`}
-              onClick={() => openUpload('char', 0)}
-              onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); }}
-              onDrop={(e) => {
-                e.preventDefault(); e.stopPropagation();
-                onDropFiles('char', e.dataTransfer.files);
-              }}
+            <Dropdown
+              trigger="click"
+              position="bottomLeft"
+              render={refPickerRender('character')}
             >
-              {names[0] ? (
-                <img className="drama-sc-drop-img" src={refBase('character', names[0])} alt="定妆"
-                  onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
-              ) : (
-                <>
-                  <IconUpload />
-                  <span>点击或拖入图片上传</span>
-                </>
-              )}
-            </div>
-            <div
-              className={`drama-sc-dropzone${needed ? ' is-needed' : ''}`}
-              onClick={() => openUpload('scene')}
-              onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); }}
-              onDrop={(e) => {
-                e.preventDefault(); e.stopPropagation();
-                onDropFiles('scene', e.dataTransfer.files);
-              }}
+              <div
+                className={`drama-sc-dropzone${needed ? ' is-needed' : ''}`}
+                title="点击选择定妆照（可挑版本）；也可拖入图片上传"
+                onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); }}
+                onDrop={(e) => {
+                  e.preventDefault(); e.stopPropagation();
+                  onDropFiles('char', e.dataTransfer.files);
+                }}
+              >
+                {names[0] ? (
+                  <img className="drama-sc-drop-img" src={refBase('character', names[0])} alt="定妆"
+                    onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
+                ) : (
+                  <>
+                    <IconUpload />
+                    <span>点击选择或拖入图片上传</span>
+                  </>
+                )}
+              </div>
+            </Dropdown>
+            <Dropdown
+              trigger="click"
+              position="bottomLeft"
+              render={refPickerRender('scene')}
             >
-              {shot.ref_scene ? (
-                <img className="drama-sc-drop-img" src={refBase('scene', shot.ref_scene)} alt="场景"
-                  onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
-              ) : (
-                <>
-                  <IconImage />
-                  <span>点击或拖入图片上传</span>
-                </>
-              )}
-            </div>
+              <div
+                className={`drama-sc-dropzone${needed ? ' is-needed' : ''}`}
+                title="点击选择场景图（可挑版本）；也可拖入图片上传"
+                onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); }}
+                onDrop={(e) => {
+                  e.preventDefault(); e.stopPropagation();
+                  onDropFiles('scene', e.dataTransfer.files);
+                }}
+              >
+                {shot.ref_scene ? (
+                  <img className="drama-sc-drop-img" src={refBase('scene', shot.ref_scene)} alt="场景"
+                    onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
+                ) : (
+                  <>
+                    <IconImage />
+                    <span>点击选择或拖入图片上传</span>
+                  </>
+                )}
+              </div>
+            </Dropdown>
           </div>
           <div className="drama-sc-col-foot drama-sc-toolbar">
             <Button size="small" theme="borderless" type="tertiary" onClick={clearRefs}>清空</Button>

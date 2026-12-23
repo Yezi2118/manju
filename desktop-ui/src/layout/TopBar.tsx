@@ -11,7 +11,7 @@ import {
   IconShareStroked, IconSettingStroked, IconInfoCircle,
 } from '@douyinfe/semi-icons';
 import { useApp } from '../store/AppContext';
-import { jobProgressPct } from '../hooks/useProgress';
+import { jobProgressPct, sideTaskText } from '../hooks/useProgress';
 import { CloudSwitch } from './CloudSwitch';
 import { GlobalSettingsModal } from '../components/GlobalSettingsModal';
 import { OPEN_SETTINGS_EVENT, CLOSE_SETTINGS_EVENT } from '../hotkeys';
@@ -154,7 +154,9 @@ export function TopBar({ onOpenLog, onToggleNav }: {
 
   const pct = useMemo(() => jobProgressPct(snap), [snap]);
   const comfy = boot?.comfy;
-  const running = snap?.pipeline_state === 'running' || snap?.pipeline_state === 'starting';
+  const pipelineRunning = snap?.pipeline_state === 'running' || snap?.pipeline_state === 'starting';
+  const sideText = useMemo(() => sideTaskText(snap), [snap]);
+  const running = pipelineRunning || !!sideText;
 
   const doShare = useCallback(async () => {
     const url = (typeof window !== 'undefined' && window.location?.href)
@@ -349,18 +351,27 @@ export function TopBar({ onOpenLog, onToggleNav }: {
       </div>
 
       <div className="drama-topbar-right">
-        {/* ⭐ 进度 pill：抽屉默认收起时用户看不到任何百分比，所以吸在顶部 */}
+        {/* ⭐ 进度 pill：抽屉默认收起时用户看不到任何百分比，所以吸在顶部。
+            覆盖两类任务：pipeline（zone 流程）与旁路（定妆照/场景图等同步请求）。 */}
         {running && (
           <span className="drama-runpill" onClick={onOpenLog} style={{ cursor: 'pointer' }}
             title="点开看进度与日志">
             <span className="drama-runpill-text">
-              {snap?.current_step
-                ? snap.current_step.stage_name
-                  + (snap.current_step.shot ? ` · 第 ${snap.current_step.shot} 镜` : '')
-                : '执行中'}
+              {pipelineRunning
+                ? (snap?.current_step
+                  ? snap.current_step.stage_name
+                    + (snap.current_step.shot ? ` · 第 ${snap.current_step.shot} 镜` : '')
+                  : '执行中')
+                : sideText}
             </span>
-            <span className="drama-runpill-bar"><i style={{ width: `${pct}%` }} /></span>
-            <span className="drama-runpill-pct">{Math.round(pct)}%</span>
+            {pipelineRunning ? (
+              <>
+                <span className="drama-runpill-bar"><i style={{ width: `${pct}%` }} /></span>
+                <span className="drama-runpill-pct">{Math.round(pct)}%</span>
+              </>
+            ) : (
+              <span className="drama-runpill-pct">运行中…</span>
+            )}
           </span>
         )}
 

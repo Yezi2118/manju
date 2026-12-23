@@ -60,6 +60,49 @@ export function ProgressDrawer() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {/* 正在运行的任务（pipeline 当前步 + 旁路任务）+ 最近完成的旁路任务 */}
+      {(() => {
+        const side = snap?.side_tasks || [];
+        const run = side.filter((t) => t.state === 'running');
+        const done = side.filter((t) => t.state !== 'running').slice(-4).reverse();
+        if (!run.length && !done.length && state !== 'running') return null;
+        return (
+          <div>
+            <Text strong size="small">正在运行的任务</Text>
+            <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {state === 'running' && (
+                <div className="drama-out-row">
+                  <Tag size="small" color="blue">流水线</Tag>
+                  <span className="drama-out-name">{stageText(snap)}</span>
+                  <span style={{ fontSize: 12, opacity: 0.75 }}>{Math.round(pct)}%</span>
+                </div>
+              )}
+              {run.map((t, i) => (
+                <div className="drama-out-row" key={`r${i}`}>
+                  <Tag size="small" color="blue">{t.name}</Tag>
+                  <span className="drama-out-name" title={t.detail}>{t.detail || '执行中…'}</span>
+                  <span style={{ fontSize: 12, opacity: 0.75 }}>
+                    {t.elapsed != null ? `${Math.round(t.elapsed)}s` : '…'}
+                  </span>
+                </div>
+              ))}
+              {run.length === 0 && state !== 'running' && (
+                <Text type="tertiary" size="small">当前没有运行中的任务</Text>
+              )}
+              {done.map((t, i) => (
+                <div className="drama-out-row" key={`d${i}`} title={t.err || ''}>
+                  <Tag size="small" color={t.state === 'ok' ? 'green' : 'red'}>{t.name}</Tag>
+                  <span className="drama-out-name">{t.state === 'ok' ? '完成' : (t.err || '失败')}</span>
+                  <span style={{ fontSize: 12, opacity: 0.75 }}>
+                    {t.elapsed != null ? `${Math.round(t.elapsed)}s` : ''}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
+
       {/* 状态 + 大号百分比 */}
       <div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>

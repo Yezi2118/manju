@@ -31,6 +31,50 @@ import {
 } from '../scriptIngest';
 import { prepareAssetsAfterScript } from '../prepareAssets';
 import { ScriptSummaryModal } from '../components/ScriptSummaryModal';
+
+/* ══════════════════════════════════════════════════════════════════
+   提取结果合并（修复「从剧本提取整字段覆盖」的数据丢失）：
+   · 同名角色的行**保留用户手改版**（性别前缀、妆造 ·时空 子行都在）
+   · 剧本里已不存在的角色 → 移除（换剧本时清掉旧剧残留）
+   · 提取出而当前没有的 → 新增
+   ══════════════════════════════════════════════════════════════════ */
+function mergeSettingBlocks(oldText: string, freshText: string): {
+  text: string; kept: number; added: number; dropped: string[];
+} {
+  const nameOf = (line: string): string => {
+    const m = /^([^：:]{1,24})[：:]/.exec(line.trim());
+    return (m ? m[1] : line.trim().split(/\s+/)[0] || '').trim();
+  };
+  const toBlocks = (text: string): { name: string; lines: string[] }[] => {
+    const out: { name: string; lines: string[] }[] = [];
+    for (const raw of String(text || '').split(/\r?\n/)) {
+      const line = raw.trim();
+      if (!line) continue;
+      if (/^[·•]/.test(line) && out.length) out[out.length - 1].lines.push(line);
+      else out.push({ name: nameOf(line), lines: [line] });
+    }
+    return out;
+  };
+  const oldBlocks = toBlocks(oldText);
+  const freshBlocks = toBlocks(freshText);
+  const oldByName = new Map(oldBlocks.map((b) => [b.name, b]));
+  const freshNames = new Set(freshBlocks.map((b) => b.name));
+  const kept: string[] = [];
+  let nKept = 0;
+  for (const b of freshBlocks) {
+    const o = oldByName.get(b.name);
+    if (o && o.lines.join('\n').trim()) {
+      kept.push(o.lines.join('\n'));
+      nKept += 1;
+    } else {
+      kept.push(b.lines.join('\n'));
+    }
+  }
+  const dropped = oldBlocks
+    .filter((b) => !freshNames.has(b.name))
+    .map((b) => b.name);
+  return { text: kept.join('\n'), kept: nKept, added: freshBlocks.length - nKept, dropped };
+}
 import { syncAtRefsInShots } from '../assetSync';
 import { injectAtRefsInShots } from '../shotAtBind';
 import { computeAssetReadiness } from '../assetGate';
@@ -91,17 +135,12 @@ export function ScriptSetupPage({ onGotoStoryboard, intent = 'default' }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [intent]);
 
-  /** ⭐ 从剧本自动提取角色，覆盖「角色设定」。
+  /** ⭐ 从剧本自动提取角色，**合并**进「角色设定」（不再整字段覆盖）。
    *  换剧本后旧角色不会自动清掉 —— 它们会被整段拼进拆镜提示词，
    *  于是新剧本里写着「沈知微」，模型却被告知「苏晚、陆砚舟」。
-   *  ⚠️ 会覆盖用户手改过的内容，所以先确认。 */
+   *  合并规则：同名角色保留用户手改版（性别/妆造不丢）；
+   *  剧本里已不存在的角色移除；新角色补充。 */
   const handleExtract = useCallback(async () => {
-    const old = String(settings.characters ?? '').trim();
-    if (old && !window.confirm(
-      '这会用「从剧本提取的角色」覆盖当前的角色设定。\n\n当前内容：\n'
-      + old.slice(0, 200) + (old.length > 200 ? '…' : '') + '\n\n继续吗？')) {
-      return;
-    }
     setExtracting(true);
     try {
       const r = await api.extractCharacters({
@@ -114,13 +153,16 @@ export function ScriptSetupPage({ onGotoStoryboard, intent = 'default' }: {
         say(r.error || '没能从剧本里提取出角色', 'err', 9000);
         return;
       }
-      setSetting('characters', r.characters);
+      const merged = mergeSettingBlocks(String(settings.characters ?? ''), String(r.characters));
+      setSetting('characters', merged.text);
       const trunc = (r as { truncated?: string[]; warning?: string }).truncated || [];
       const warn = (r as { warning?: string }).warning;
+      const mergeMsg = `合并结果：保留手改 ${merged.kept} 个，新增 ${merged.added} 个`
+        + (merged.dropped.length ? `，移除已不属于本剧本的：${merged.dropped.join('、')}` : '');
       if (trunc.length || warn) {
-        say(warn || `已提取 ${r.count} 个角色，但 ${trunc.join('、')} 描写疑似截断，请补全五官/发型/服装`, 'warn', 12000);
+        say(`${mergeMsg}。${warn || `${trunc.join('、')} 描写疑似截断，请补全`}`, 'warn', 12000);
       } else {
-        say(`已提取 ${r.count} 个角色（年龄/体态/五官/发型/服装），请快速核对`, 'ok', 6000);
+        say(`${mergeMsg}。请快速核对`, 'ok', 8000);
       }
     } catch (e) {
       say('提取失败：' + ((e as Error).message || '未知错误'), 'err', 8000);
@@ -226,15 +268,8 @@ export function ScriptSetupPage({ onGotoStoryboard, intent = 'default' }: {
     }
   }, [settings.characters, saveSettings, reloadRefLib, say]);
 
-  /** P1-3：从剧本提取场景 + 轻量道具槽，覆盖「场景设定」。 */
+  /** P1-3：从剧本提取场景 + 轻量道具槽，**合并**进「场景设定」。 */
   const handleExtractScenes = useCallback(async () => {
-    const old = String(settings.scenes ?? '').trim();
-    if (old && !window.confirm(
-      '这会用「从剧本提取的场景」覆盖当前的场景设定。\n\n当前内容：\n'
-      + (old.length > 180 ? old.slice(0, 180) + '…' : old)
-      + '\n\n继续吗？')) {
-      return;
-    }
     const script = String(settings.script ?? '').trim();
     if (!script) {
       say('请先粘贴或上传剧本', 'warn');
@@ -253,15 +288,20 @@ export function ScriptSetupPage({ onGotoStoryboard, intent = 'default' }: {
         say(r.error || '没能从剧本里提取出场景', 'err', 10000);
         return;
       }
-      setSetting('scenes', sanitizeScenesText(r.scenes));
+      const merged = mergeSettingBlocks(
+        String(settings.scenes ?? ''),
+        sanitizeScenesText(r.scenes));
+      setSetting('scenes', merged.text);
       const propN = (r.props || []).length;
-      let msg = `已提取 ${r.count} 个场景`;
+      const mergeMsg = `合并结果：保留手改 ${merged.kept} 个，新增 ${merged.added} 个`
+        + (merged.dropped.length ? `，移除已不属于本剧本的：${merged.dropped.join('、')}` : '');
+      let msg = mergeMsg;
       if (propN) msg += `，道具槽 ${propN}：${(r.props || []).slice(0, 6).join('、')}`;
       if ((r.polished || []).length) msg += `，已自动加细 ${(r.polished || []).length} 条`;
       if (r.warning) msg += `（${r.warning}）`;
       else if (r.llm_warning) msg += `（${r.llm_warning}）`;
       if (r.used_llm === false) msg += '（场标解析）';
-      say(msg + '。记得检查后点「生成场景图」。', 'ok', 10000);
+      say(msg + '。记得检查后点「生成场景图」。', 'ok', 12000);
     } catch (e) {
       say('提取场景失败：' + ((e as Error).message || '未知错误'), 'err', 10000);
     } finally {

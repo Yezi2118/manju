@@ -270,6 +270,18 @@ export interface OutputGroup {
 export type PipelineState = 'idle' | 'starting' | 'running' | 'done' | 'error' | 'stopped';
 
 /** /api/job —— 轮询用。四处置进度显示共用这里的 plan_done/plan_total。 */
+/** 旁路任务（定妆照/场景图等同步请求，不走 pipeline 线程） */
+export interface SideTask {
+  name: string;
+  detail?: string;
+  state: 'running' | 'ok' | 'error';
+  t0: number;
+  t1?: number | null;
+  elapsed?: number | null;
+  ok?: boolean | null;
+  err?: string;
+}
+
 export interface Snapshot {
   pipeline_state: PipelineState;
   pipeline_log: { level?: string; text: string }[];
@@ -284,6 +296,8 @@ export interface Snapshot {
   shots_total: number;
   shots_done: number;
   current_step: { stage: StageKey; stage_name: string; shot: number | null } | null;
+  /** 旁路任务：运行中的在前，其后是最近完成的（后端已排好序） */
+  side_tasks?: SideTask[];
   job: JobInfo | null;
 }
 
