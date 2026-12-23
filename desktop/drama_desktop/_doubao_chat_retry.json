@@ -1,0 +1,35 @@
+{
+  "key_masked": "ark-…8fa2",
+  "results": [
+    {
+      "model": "doubao-seed-evolving",
+      "ok": false,
+      "code": 404,
+      "body": "{\"error\":{\"code\":\"ModelNotOpen\",\"message\":\"Your account 2133783486 has not activated the model doubao-seed-evolving. Please activate the model service in the Ark Console. Request id: 0217935043381023b39ea1d457e6524cc696cd2a0824aa1cc87d1\",\"param\":\"\",\"type\":\"Not Found\"}}"
+    },
+    {
+      "model": "doubao-seed-1-6-lite-251015",
+      "ok": false,
+      "code": 404,
+      "body": "{\"error\":{\"code\":\"InvalidEndpointOrModel.NotFound\",\"message\":\"The model or endpoint doubao-seed-1-6-lite-251015 does not exist or you do not have access to it. Request id: 02179350433838458818742e03404164f2bdc6cf7ab386af35955\",\"param\":\"\",\"type\":\"Not Found\"}}"
+    },
+    {
+      "model": "doubao-seed-1-6-flash-250828",
+      "ok": false,
+      "code": 404,
+      "body": "{\"error\":{\"code\":\"InvalidEndpointOrModel.NotFound\",\"message\":\"The model or endpoint doubao-seed-1-6-flash-250828 does not exist or you do not have access to it. Request id: 021793504338833c37b19e6f2deafccdd0d14a1cba0df7b4a9413\",\"param\":\"\",\"type\":\"Not Found\"}}"
+    },
+    {
+      "model": "doubao-seed-1-6-251015",
+      "ok": false,
+      "code": 404,
+      "body": "{\"error\":{\"code\":\"InvalidEndpointOrModel.NotFound\",\"message\":\"The model or endpoint doubao-seed-1-6-251015 does not exist or you do not have access to it. Request id: 0217935043392174f644a6b4f65cd7c798419da60872531f52aa8\",\"param\":\"\",\"type\":\"Not Found\"}}"
+    },
+    {
+      "model": "doubao-1-5-lite-32k-250115",
+      "ok": false,
+      "code": 404,
+      "body": "{\"error\":{\"code\":\"InvalidEndpointOrModel.NotFound\",\"message\":\"The model or endpoint doubao-1-5-lite-32k-250115 does not exist or you do not have access to it. Request id: 021793504339473841fc2298faf73f2fc5d524f9c961e71a0ee70\",\"param\":\"\",\"type\":\"Not Found\"}}"
+    }
+  ]
+}

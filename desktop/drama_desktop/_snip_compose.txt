@@ -1,0 +1,166 @@
+﻿    def _build_plan(rows, ff, shots_dir, voices_dir, srt, out, work, w, h, fps,
+                    camera, subs, bgm, bgm_volume, pad):
+        """排出「逐镜分片 → 拼接 → 混音/字幕」的全部 ffmpeg 命令。
+
+        只排命令、不执行 —— dry_run 与真实执行共用这一份构造逻辑，
+        所以预演里看到的就是实际会跑的命令。
+        返回 (plan, total, missing, n_parallel)：命令列表 / 全片时长 / 缺图镜头号 /
+        plan 里「可并行前缀」的长度（前 n_parallel 条彼此独立，之后必须串行）。
+        """
+        # 目录索引只建一次、逐镜复用（否则每镜都全树扫描 = O(镜数 × 文件数)）
+        voice_files = index_media(voices_dir, VOICE_EXT, recursive=False)
+        img_files = index_media(shots_dir, IMAGE_EXT, recursive=True)
+        # P0-6：优先吃 clips/ 真视频，无则 Ken Burns 回退静图
+        clips_dir = str(Path(shots_dir).parent / "clips") if shots_dir else ""
+        clip_files = index_media(clips_dir, VIDEO_EXT, recursive=False) if clips_dir else []
+
+        plan, segs, auds, total, missing = [], [], [], 0.0, []
+        for i, row in enumerate(rows, 1):
+            dur, audio = shot_seconds(row, voices_dir, i, pad, DEFAULT_CPS, ff, voice_files)
+            clip = shot_video_for(clips_dir, i, clip_files) if clip_files else ""
+            img = shot_image_for(shots_dir, i, img_files)
+            total += dur
+            if not clip and not img:
+                missing.append(i)
+            seg = str(work / f"v{i:03d}.mp4")
+            cmd = [ff, "-y"]
+            if clip:
+                cmd += ["-i", clip, "-t", f"{dur:.3f}",
+                        "-vf", f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},fps={int(fps)}",
+                        "-r", str(int(fps)), *COMPOSE_VCODEC, seg]
+            elif img:
+                cmd += ["-loop", "1", "-i", img, "-t", f"{dur:.3f}",
+                        "-vf", DramaComposeEpisode._vf(camera, i, w, h, int(fps)),
+                        "-r", str(int(fps)), *COMPOSE_VCODEC, seg]
+            else:
+                cmd += ["-f", "lavfi", "-i", f"color=c=black:s={w}x{h}:r={int(fps)}",
+                        "-t", f"{dur:.3f}", *COMPOSE_VCODEC, seg]
+            plan.append(cmd)
+            segs.append(seg)
+
+            aud = str(work / f"a{i:03d}.wav")
+            if audio:
+                cmd_a = [ff, "-y", "-i", audio, "-af", "apad", "-t", f"{dur:.3f}",
+                         "-ar", str(COMPOSE_AUDIO_RATE), "-ac", str(COMPOSE_AUDIO_CHANNELS),
+                         "-c:a", "pcm_s16le", aud]
+            else:
+                cmd_a = [ff, "-y", "-f", "lavfi",
+                         "-i", f"anullsrc=r={COMPOSE_AUDIO_RATE}:cl=stereo",
+                         "-t", f"{dur:.3f}", "-c:a", "pcm_s16le", aud]
+            plan.append(cmd_a)
+            auds.append(aud)
+
+        # 循环里每镜压入「视频 + 音频」两条，这些步骤彼此完全独立（各写各的文件），
+        # 可以并行跑；后面的拼接/混音必须等它们全部完成。这个下标就是分界线。
+        n_parallel = len(plan)
+
+        silent = str(work / "silent.mp4")
+        vlist = str(work / "vlist.txt")
+        with open(vlist, "w", encoding="utf-8") as f:
+            for s in segs:
+                f.write(_concat_entry(s))
+        plan.append([ff, "-y", "-f", "concat", "-safe", "0", "-i", vlist,
+                     "-c", "copy", silent])
+
+        voice_track = str(work / "voice.wav")
+        alist = str(work / "alist.txt")
+        with open(alist, "w", encoding="utf-8") as f:
+            for a in auds:
+                f.write(_concat_entry(a))
+        plan.append([ff, "-y", "-f", "concat", "-safe", "0", "-i", alist,
+                     "-c", "copy", voice_track])
+
+        # 末段：字幕与混音
+        final = [ff, "-y", "-i", silent, "-i", voice_track]
+        idx = 2
+        srt_input = None
+        if subs == "软字幕" and os.path.exists(srt):
+            final += ["-i", srt]
+            srt_input = idx
+            idx += 1
+        if bgm and os.path.exists(bgm):
+            final += ["-i", bgm]
+            bgm_idx = idx
+            idx += 1
+        else:
+            bgm_idx = None
+
+        fc = []
+        if subs == "烧录字幕" and os.path.exists(srt):
+            # ffmpeg 滤镜图转义：反斜杠先归一成正斜杠，再转义 : 和 '（' 不转义会越出单引号、
+            # 破坏整个 filter_complex，导致合成失败或意外滤镜被注入）
+            esc = (srt.replace("\\", "/").replace(":", "\\:").replace("'", "\\'"))
+            fc.append(f"[0:v]subtitles='{esc}':force_style='{COMPOSE_SUB_STYLE}'[v]")
+        if bgm_idx is not None:
+            fc.append("[1:a]volume=1.0[a0]")
+            fc.append(f"[{bgm_idx}:a]volume={float(bgm_volume):.2f}[a1]")
+            fc.append("[a0][a1]amix=inputs=2:duration=first:dropout_transition=0[aout]")
+        if fc:
+            final += ["-filter_complex", ";".join(fc)]
+            final += ["-map", "[v]" if (subs == "烧录字幕" and os.path.exists(srt)) else "0:v"]
+            final += ["-map", "[aout]" if bgm_idx is not None else "1:a"]
+        else:
+            final += ["-map", "0:v", "-map", "1:a"]
+        if srt_input is not None:
+            final += ["-map", f"{srt_input}:s", "-c:s", "mov_text"]
+        if subs == "烧录字幕" and os.path.exists(srt):
+            final += COMPOSE_VCODEC
+        else:
+            final += ["-c:v", "copy"]
+        final += ["-c:a", "aac", "-b:a", COMPOSE_AUDIO_BITRATE, "-shortest",
+                  "-movflags", "+faststart", out]
+        plan.append(final)
+        return plan, total, missing, n_parallel
+
+    def run(self, csv_path, shots_dir, voices_dir, out_path, size, fps, camera, subs,
+            bgm, bgm_volume, pad, ffmpeg, dry_run, srt_path=""):
+        rows = read_storyboard(csv_path)
+        if not rows:
+            return "", "❌ 分镜表读不到"
+        ff = find_ffmpeg(ffmpeg)
+        if not ff:
+            return "", ("❌ 找不到 ffmpeg。做法：①装一个（winget install Gyan.FFmpeg）；"
+                        "②或在本节点 ffmpeg 一栏填上 ffmpeg.exe 的完整路径（剪映目录里也有）")
+        w, h = COMPOSE_SIZE_PRESETS[size]
+        shots_dir = shots_dir.strip() or str(Path(csv_path).parent / "shots")
+        voices_dir = voices_dir.strip() or str(Path(csv_path).parent / "voices")
+        srt = (srt_path or "").strip() or str(Path(csv_path).parent / "字幕.srt")
+        out = out_path.strip() or str(Path(csv_path).parent / "成片.mp4")
+        work = Path(csv_path).parent / "_compose"
+        Path(out).parent.mkdir(parents=True, exist_ok=True)
+        Path(work).mkdir(parents=True, exist_ok=True)
+
+        # 相对路径警告（concat 以列表文件所在目录解析条目，相对路径会解析失败）
+        _rel_warn = ""
+        for _name, _val in (("csv_path", csv_path), ("shots_dir", shots_dir),
+                            ("voices_dir", voices_dir), ("out_path", out_path)):
+            if _val and str(_val).strip() and not os.path.isabs(str(_val).strip()):
+                _rel_warn += f"\n⚠ {_name} 传的是相对路径（{_val}）——建议改成绝对路径，否则 concat 可能解析失败"
+
+        plan, total, missing, n_parallel = self._build_plan(
+            rows, ff, shots_dir, voices_dir, srt, out, work, w, h, fps,
+            camera, subs, bgm, bgm_volume, pad)
+
+        if dry_run:
+            txt = "\n".join(" ".join(f'"{c}"' if " " in c else c for c in cmd) for cmd in plan)
+            return out, ("【预演】共 %d 步，未执行：\n%s" % (len(plan), txt[:1500]))
+
+        fails = []
+
+        def _collect(k, ok, tail):
+            # 与原串行行为一致：失败不中断，一次把所有失败都报出来
+            if not ok:
+                fails.append(f"第{k}步失败：{tail[-300:]}")
+
+        workers = encode_workers(n_parallel)
+        if workers > 1 and n_parallel > 1:
+            # 逐镜分片并行（彼此独立、各写各的文件）；拼接与混音必须等它们全部完成，仍串行。
+            done = {}
+            with ThreadPoolExecutor(max_workers=workers) as ex:
+                futs = {ex.submit(run, cmd): k
+                        for k, cmd in enumerate(plan[:n_parallel], 1)}
+                for fut in as_completed(futs):
+                    done[futs[fut]] = fut.result()
+            for k in sorted(done):        # 按步骤号回放，失败信息的顺序与串行时一致
+                _collect(k, *done[k])
+            for k, cmd in enumerate(plan[n_parallel:], n_parallel + 1):

@@ -1,0 +1,12 @@
+{
+  "ts": "2026-11-01 12:17:34（Asia/Shanghai）",
+  "model": "ep-20261101120953-2l55z",
+  "img_model": "ep-20261101121113-244n7",
+  "vid_model": "doubao-seedance-2-0-260128",
+  "key_masked": "ark-…8fa2",
+  "base": "https://ark.cn-beijing.volces.com/api/v3",
+  "http": 403,
+  "body": "{\"error\":{\"code\":\"AccessDenied\",\"message\":\"The request failed because you do not have access to the requested resource. Request id: 02179350665608441f89ff67558dec75454d97963e9341b54f789\",\"param\":\"\",\"type\":\"Forbidden\"}}",
+  "pass": false,
+  "model_not_open": false
+}

@@ -1,0 +1,92 @@
+﻿    def sync_refs_to_remote(self, params, shot=None, timeout=180):
+        """把本镜/本集参考图推到远端 output/.../refs/... 并 /view 校验（P0-3）。"""
+        try:
+            local = self._load_settings()
+        except Exception:
+            local = dict(self.settings or {})
+        lp = dict(params or {})
+        lp["root"] = local.get("root") or self.settings.get("root") or DEFAULT_OUT_ROOT
+        lp["drama_name"] = (lp.get("drama_name") or local.get("drama_name")
+                            or self.settings.get("drama_name"))
+        csvp = self.csv_path(lp)
+        ep = self.episode_dir(lp)
+        paths = refbind.collect_ref_local_paths(csvp, ep, shot=shot)
+        if not paths:
+            self._log("[remote] 本镜无需同步参考图", "info")
+            return {"ok": True, "uploaded": 0, "paths": []}
+        base = str(lp.get("comfy_url") or local.get("comfy_url")
+                   or self.settings.get("comfy_url") or "").rstrip("/")
+        if not base.startswith("http"):
+            raise WorkflowError("remote 参考同步失败：comfy_url 无效")
+        uploaded = []
+        for local_path in paths:
+            rel = os.path.relpath(local_path, lp["root"]).replace("\\", "/")
+            parts = rel.split("/")
+            if len(parts) < 2:
+                self._log("[remote] 跳过无法映射的参考：%s" % local_path, "warn")
+                continue
+            name = parts[-1]
+            sub = "/".join(parts[:-1])
+            remote_root = self.remote_output_root(lp)
+            marker = "/output/"
+            i = remote_root.find(marker)
+            out_tail = remote_root[i + len(marker):].rstrip("/") if i >= 0 else "漫剧"
+            subfolder = ("%s/%s" % (out_tail, sub)).replace("//", "/")
+            try:
+                with open(local_path, "rb") as f:
+                    data = f.read()
+                if not data or len(data) < 32:
+                    raise RuntimeError("本地参考图过小/空")
+                boundary = "----drama" + uuid.uuid4().hex
+                body = []
+                for k, v in (("type", "output"), ("subfolder", subfolder),
+                             ("overwrite", "true")):
+                    body.append(("--%s\r\nContent-Disposition: form-data; name=\"%s\"\r\n\r\n%s\r\n"
+                                 % (boundary, k, v)).encode("utf-8"))
+                ctype = "image/png"
+                low = name.lower()
+                if low.endswith((".jpg", ".jpeg")):
+                    ctype = "image/jpeg"
+                elif low.endswith(".webp"):
+                    ctype = "image/webp"
+                body.append(("--%s\r\nContent-Disposition: form-data; name=\"image\"; "
+                             "filename=\"%s\"\r\nContent-Type: %s\r\n\r\n"
+                             % (boundary, name, ctype)).encode("utf-8"))
+                body.append(data)
+                body.append(("\r\n--%s--\r\n" % boundary).encode("utf-8"))
+                url = "%s/upload/image" % base
+                req = urllib.request.Request(url, data=b"".join(body), headers={
+                    "Content-Type": "multipart/form-data; boundary=%s" % boundary,
+                    "User-Agent": "drama/1.0",
+                }, method="POST")
+                opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                with opener.open(req, timeout=timeout) as r:
+                    r.read()
+                q = urllib.parse.urlencode({
+                    "filename": name, "subfolder": subfolder, "type": "output",
+                })
+                vurl = "%s/view?%s" % (base, q)
+                with opener.open(vurl, timeout=60) as vr:
+                    head = vr.read(64)
+                if not head or len(head) < 16:
+                    raise RuntimeError("上传后 /view 校验失败（空）")
+                uploaded.append("%s/%s" % (subfolder, name))
+                self._log("[remote] 参考已同步 output/%s/%s" % (subfolder, name), "ok")
+            except Exception as e:
+                raise WorkflowError(
+                    "remote 参考图同步失败：%s → output/%s/%s（%s）。"
+                    "禁止带着空/本机路径参考假成功跑 zone2。"
+                    % (os.path.basename(local_path), subfolder, name, str(e)[:160]))
+        return {"ok": True, "uploaded": len(uploaded), "paths": uploaded}
+
+    def _run_stage(self, stage, shot, title):
+        params = dict(self.job_params)
+        # ⭐⭐ 出图通道裁决：**唯一入口**，下游 build_prompt / 计费都用这个结果。
+        #    四选一：cloud（ComfyUI 云端厂商）/ local（本地 Checkpoint）/
+        #            direct（直连中转）/ remote（云服务器 ComfyUI）。
+        #    ⚠️ remote 与 local 共用 checkpoint 链路（见 build_prompt 的 image_local）。
+        #    以前这里只判断「直连 or 不是」，再靠 image_local 让路，条件分散在
+        #    三处，改一处漏一处就会「界面说不扣费、实际扣了」。
+        ch, ch_why = img_channel(params)
+        # ⭐⭐ remote 通道：**在进入任何下游之前**就把 root 换成远端 Linux 路径。
+        #    ── 为什么必须在这里、而不是只在 build_prompt 里（实测踩到）──────

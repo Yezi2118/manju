@@ -1,0 +1,305 @@
+=== 126-320 ===
+ 126|.drama-shell {
+ 127|  height: 100vh;
+ 128|  display: flex;
+ 129|  flex-direction: column;
+ 130|  overflow: hidden;
+ 131|}
+ 132|
+ 133|/* ── 顶部导航区 ── */
+ 134|.drama-topbar {
+ 135|  height: var(--drama-topbar-h);
+ 136|  flex: 0 0 auto;
+ 137|  display: flex;
+ 138|  align-items: center;
+ 139|  gap: 10px;
+ 140|  padding: 0 16px;
+ 141|  background: var(--semi-color-bg-0);
+ 142|  border-bottom: 1px solid var(--semi-color-border);
+ 143|  z-index: 20;
+ 144|}
+ 145|/* ⭐ 品牌文字**必须** nowrap + 不被压缩 ——
+ 146|   默认 flex-shrink:1，窄窗口下被压缩后中文会逐字换行（旧前端实测：
+ 147|   800px 视口下品牌块高 102px，把顶栏撑到 241px）。 */
+ 148|.drama-brand {
+ 149|  display: flex;
+ 150|  align-items: center;
+ 151|  gap: 8px;
+ 152|  white-space: nowrap;
+ 153|  flex: 0 0 auto;
+ 154|  font-size: 15px;
+ 155|  font-weight: 600;
+ 156|  color: var(--semi-color-text-0);
+ 157|  margin-right: auto;               /* 用自身规则做右推，避免断点被滚动条宽度骗 */
+ 158|}
+ 159|.drama-brand .drama-brand-logo {
+ 160|  font-size: 18px;
+ 161|  line-height: 1;
+ 162|}
+ 163|.drama-topbar-right {
+ 164|  display: flex;
+ 165|  align-items: center;
+ 166|  gap: 8px;
+ 167|  flex: 0 0 auto;
+ 168|  white-space: nowrap;
+ 169|}
+ 170|/* 顶栏进度 pill */
+ 171|.drama-runpill {
+ 172|  display: flex;
+ 173|  align-items: center;
+ 174|  gap: 8px;
+ 175|  padding: 3px 10px;
+ 176|  border-radius: 999px;
+ 177|  background: var(--semi-color-primary-light-default);
+ 178|  color: var(--semi-color-primary);
+ 179|  font-size: 12px;
+ 180|  white-space: nowrap;
+ 181|  max-width: 380px;
+ 182|}
+ 183|.drama-runpill .drama-runpill-text {
+ 184|  overflow: hidden;
+ 185|  text-overflow: ellipsis;
+ 186|  max-width: 150px;
+ 187|}
+ 188|.drama-runpill .drama-runpill-bar {
+ 189|  width: 84px;
+ 190|  height: 5px;
+ 191|  border-radius: 3px;
+ 192|  background: var(--semi-color-fill-2);
+ 193|  overflow: hidden;
+ 194|  flex: 0 0 auto;
+ 195|}
+ 196|.drama-runpill .drama-runpill-bar > i {
+ 197|  display: block;
+ 198|  height: 100%;
+ 199|  border-radius: 3px;
+ 200|  background: var(--semi-color-primary);
+ 201|  transition: width 0.3s ease;
+ 202|}
+ 203|.drama-runpill .drama-runpill-pct {
+ 204|  font-variant-numeric: tabular-nums;
+ 205|  font-weight: 600;
+ 206|  min-width: 34px;
+ 207|  text-align: right;
+ 208|}
+ 209|
+ 210|/* ── 主体：左菜单 + 右内容 ── */
+ 211|.drama-body {
+ 212|  flex: 1 1 auto;
+ 213|  display: flex;
+ 214|  min-height: 0;                    /* 关键：否则子元素撑破父级、内容区不滚 */
+ 215|}
+ 216|
+ 217|.drama-sider {
+ 218|  flex: 0 0 auto;
+ 219|  background: var(--semi-color-bg-0);
+ 220|  border-right: 1px solid var(--semi-color-border);
+ 221|  display: flex;
+ 222|  flex-direction: column;
+ 223|  overflow: hidden;
+ 224|  transition: width 0.18s ease;
+ 225|}
+ 226|.drama-sider .semi-navigation {
+ 227|  height: 100%;
+ 228|  border-right: none;
+ 229|  background: transparent;
+ 230|}
+ 231|/* 侧栏底部信息区（剧集摘要 + 折叠按钮） */
+ 232|.drama-sider-foot {
+ 233|  flex: 0 0 auto;
+ 234|  border-top: 1px solid var(--semi-color-border);
+ 235|  padding: 8px 10px;
+ 236|  font-size: 11.5px;
+ 237|  color: var(--semi-color-text-2);
+ 238|  line-height: 1.7;
+ 239|  white-space: nowrap;
+ 240|  overflow: hidden;
+ 241|}
+ 242|.drama-sider-foot code {
+ 243|  font-size: 11px;
+ 244|  color: var(--semi-color-text-1);
+ 245|  word-break: break-all;
+ 246|}
+ 247|
+ 248|/* 内容区：独立滚动容器（顶栏/侧栏固定） */
+ 249|.drama-content {
+ 250|  flex: 1 1 auto;
+ 251|  min-width: 0;
+ 252|  overflow-y: auto;
+ 253|  overflow-x: hidden;
+ 254|  background: var(--semi-color-bg-1);
+ 255|  padding: 0 0 calc(var(--drama-actionbar-h) + 20px);
+ 256|  scroll-behavior: smooth;
+ 257|}
+ 258|
+ 259|/* ── 统一页头（面包屑 + 标题 + 操作）── */
+ 260|.drama-pagehead {
+ 261|  position: sticky;
+ 262|  top: 0;
+ 263|  z-index: 10;
+ 264|  display: flex;
+ 265|  align-items: center;
+ 266|  gap: 12px;
+ 267|  padding: 12px 20px;
+ 268|  background: color-mix(in srgb, var(--semi-color-bg-1) 88%, transparent);
+ 269|  backdrop-filter: blur(8px);
+ 270|  border-bottom: 1px solid var(--semi-color-border);
+ 271|}
+ 272|.drama-pagehead .drama-ph-title {
+ 273|  display: flex;
+ 274|  flex-direction: column;
+ 275|  gap: 1px;
+ 276|  min-width: 0;
+ 277|  flex: 1 1 auto;
+ 278|}
+ 279|.drama-pagehead .drama-ph-title > h2 {
+ 280|  margin: 0;
+ 281|  font-size: 16px;
+ 282|  font-weight: 600;
+ 283|  color: var(--semi-color-text-0);
+ 284|  white-space: nowrap;
+ 285|  overflow: hidden;
+ 286|  text-overflow: ellipsis;
+ 287|}
+ 288|.drama-pagehead .drama-ph-actions {
+ 289|  display: flex;
+ 290|  align-items: center;
+ 291|  gap: 8px;
+ 292|  flex: 0 0 auto;
+ 293|  flex-wrap: wrap;
+ 294|  justify-content: flex-end;
+ 295|}
+ 296|
+ 297|.drama-pagebody {
+ 298|  padding: 16px 20px 4px;
+ 299|  display: flex;
+ 300|  flex-direction: column;
+ 301|  gap: 14px;
+ 302|}
+ 303|
+ 304|/* ── 吸底动作条 ── */
+ 305|.drama-actionbar {
+ 306|  position: fixed;
+ 307|  left: 0;
+ 308|  right: 0;
+ 309|  bottom: 0;
+ 310|  z-index: 30;
+ 311|  display: flex;
+ 312|  align-items: center;
+ 313|  gap: 8px;
+ 314|  flex-wrap: wrap;
+ 315|  padding: 10px 20px;
+ 316|  background: var(--semi-color-bg-0);
+ 317|  border-top: 1px solid var(--semi-color-border);
+ 318|  box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.06);
+ 319|}
+ 320|.drama-actionbar .drama-ab-progress {
+=== 301-340 ===
+ 301|  gap: 14px;
+ 302|}
+ 303|
+ 304|/* ── 吸底动作条 ── */
+ 305|.drama-actionbar {
+ 306|  position: fixed;
+ 307|  left: 0;
+ 308|  right: 0;
+ 309|  bottom: 0;
+ 310|  z-index: 30;
+ 311|  display: flex;
+ 312|  align-items: center;
+ 313|  gap: 8px;
+ 314|  flex-wrap: wrap;
+ 315|  padding: 10px 20px;
+ 316|  background: var(--semi-color-bg-0);
+ 317|  border-top: 1px solid var(--semi-color-border);
+ 318|  box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.06);
+ 319|}
+ 320|.drama-actionbar .drama-ab-progress {
+ 321|  flex: 1 1 240px;
+ 322|  min-width: 200px;
+ 323|  display: flex;
+ 324|  flex-direction: column;
+ 325|  gap: 2px;
+ 326|}
+ 327|.drama-actionbar .drama-ab-progress .drama-ab-sub {
+ 328|  font-size: 11.5px;
+ 329|  color: var(--semi-color-text-2);
+ 330|  white-space: nowrap;
+ 331|  overflow: hidden;
+ 332|  text-overflow: ellipsis;
+ 333|}
+ 334|
+ 335|/* ══ 分镜卡 ══════════════════════════════════════════════════════ */
+ 336|.drama-shotgrid {
+ 337|  display: grid;
+ 338|  grid-template-columns: repeat(auto-fill, minmax(272px, 1fr));
+ 339|  gap: 12px;
+ 340|}
+=== 651-717 ===
+ 651|/* 滚动条（用 token，深色下才不会突兀） */
+ 652|.drama-content::-webkit-scrollbar,
+ 653|.drama-log::-webkit-scrollbar { width: 10px; height: 10px; }
+ 654|.drama-content::-webkit-scrollbar-thumb,
+ 655|.drama-log::-webkit-scrollbar-thumb {
+ 656|  background: var(--semi-color-fill-2);
+ 657|  border-radius: 5px;
+ 658|}
+ 659|.drama-content::-webkit-scrollbar-track { background: transparent; }
+ 660|
+ 661|/* ══ 骨架屏 ══════════════════════════════════════════════════════
+ 662|   ⭐ 与真实卡片同底色/同圆角，加载完切换时几乎不跳动。
+ 663|   ⚠️ 颜色一律走 token，4 套皮肤自动跟随，不写死灰。 */
+ 664|.drama-skel-card {
+ 665|  padding: 16px;
+ 666|  border-radius: 8px;
+ 667|  background: var(--semi-color-bg-0);
+ 668|  border: 1px solid var(--semi-color-border);
+ 669|}
+ 670|
+ 671|/* ══ 窄屏适配 ═══════════════════════════════════════════════════
+ 672|   ⚠️ 能用 flex 自身规则解决就别用断点 —— 断点比较 window.innerWidth
+ 673|   会被滚动条宽度骗（1024 物理窗口实际 998）。这里只处理「侧栏必须让位」
+ 674|   这种 flex 解决不了的情况。 */
+ 675|@media (max-width: 900px) {
+ 676|  .drama-brand .drama-brand-text { display: none; }
+ 677|  .drama-shotgrid { grid-template-columns: 1fr; }
+ 678|}
+ 679|
+ 680|/* ── ≤768：侧栏抽屉化 ──
+ 681|   窄屏下侧栏不再占位，改为浮层 + 遮罩；顶栏出现菜单按钮。
+ 682|   与参考项目同策略：路由切换自动收起（见 AppShell 的 go()）。
+ 683|   ⚠️ 选择器必须带 `.drama-topbar` 前缀提高权重 —— 目标是 Semi 的 Button，
+ 684|      它自带 `.semi-button { display: inline-flex }`，与本类同为单类选择器
+ 685|      (0,1,0)，而 Semi 的 CSS 是**动态 chunk**、加载晚于 skins.css
+ 686|      ⇒ 同权重下按源码顺序后者胜 ⇒ 我们的 `display:none` 会被盖掉
+ 687|      （实测：1920px 宽屏下菜单按钮仍然可见）。加父级前缀升到 (0,2,0) 即可。 */
+ 688|.drama-topbar .drama-navtoggle { display: none; }
+ 689|
+ 690|@media (max-width: 768px) {
+ 691|  .drama-topbar .drama-navtoggle { display: inline-flex; }
+ 692|
+ 693|  /* 侧栏脱离文档流，默认滑出屏幕外 */
+ 694|  .drama-sider {
+ 695|    position: fixed;
+ 696|    top: var(--drama-topbar-h);
+ 697|    left: 0;
+ 698|    bottom: 0;
+ 699|    z-index: 60;
+ 700|    width: var(--drama-sider-w) !important;
+ 701|    transform: translateX(-100%);
+ 702|    transition: transform 0.22s ease;
+ 703|    box-shadow: 2px 0 12px rgba(0, 0, 0, 0.18);
+ 704|  }
+ 705|  .drama-sider.is-open { transform: translateX(0); }
+ 706|
+ 707|  /* 抽屉展开时的遮罩：点一下关闭 */
+ 708|  .drama-scrim {
+ 709|    position: fixed;
+ 710|    inset: var(--drama-topbar-h) 0 0 0;
+ 711|    z-index: 55;
+ 712|    background: rgba(0, 0, 0, 0.42);
+ 713|  }
+ 714|
+ 715|  .drama-content { padding-left: 0; }
+ 716|  .drama-pagebody { padding: 12px 12px 0; }
+ 717|}

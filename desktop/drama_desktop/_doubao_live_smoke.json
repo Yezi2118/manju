@@ -1,0 +1,26 @@
+{
+  "ok": false,
+  "phase": "chat_ping",
+  "error": "豆包/ARK 路径不存在（HTTP 404）：https://ark.cn-beijing.volces.com/api/v3/chat/completions\n→ 确认 base_url 为 https://ark.cn-beijing.volces.com/api/v3",
+  "reply_preview": "",
+  "http_hint": "",
+  "models_count": 138,
+  "models_sample": [
+    "doubao-lite-128k-240428",
+    "doubao-pro-128k-240515",
+    "doubao-lite-4k-240328",
+    "doubao-lite-32k-240428",
+    "doubao-pro-4k-240515",
+    "doubao-lite-4k-character-240515",
+    "doubao-embedding-text-240515",
+    "mistral-7b-instruct-v0.2"
+  ],
+  "models_ok": true,
+  "img_channel": "doubao",
+  "img_why": "",
+  "video_channel": "doubao",
+  "video_why": "",
+  "key_masked": "ark-…8fa2",
+  "base_url": "https://ark.cn-beijing.volces.com/api/v3",
+  "llm_model": "doubao-seed-evolving-latest-version"
+}

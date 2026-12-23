@@ -1,0 +1,301 @@
+{
+  "steps": [
+    {
+      "name": "upgrade_ref",
+      "t": "17:30:31",
+      "path": "refs\\character\\苏小满.png",
+      "old": 496395,
+      "new": 496395
+    },
+    {
+      "name": "upgrade_ref",
+      "t": "17:30:31",
+      "path": "refs\\character\\媒婆.png",
+      "old": 2869,
+      "new": 2869
+    },
+    {
+      "name": "upgrade_ref",
+      "t": "17:30:31",
+      "path": "refs\\character\\沈砚白.png",
+      "old": 2891,
+      "new": 2891
+    },
+    {
+      "name": "upgrade_ref",
+      "t": "17:30:31",
+      "path": "refs\\scene\\沈府后巷小门.png",
+      "old": 2899,
+      "new": 2899
+    },
+    {
+      "name": "sync_upload",
+      "t": "17:30:32",
+      "fname": "苏小满.png",
+      "subfolder": "漫剧/旧花轿/refs/character",
+      "view_ok": true,
+      "nbytes": 496395
+    },
+    {
+      "name": "sync_upload",
+      "t": "17:30:32",
+      "fname": "媒婆.png",
+      "subfolder": "漫剧/旧花轿/refs/character",
+      "view_ok": true,
+      "nbytes": 2869
+    },
+    {
+      "name": "sync_upload",
+      "t": "17:30:32",
+      "fname": "沈砚白.png",
+      "subfolder": "漫剧/旧花轿/refs/character",
+      "view_ok": true,
+      "nbytes": 2891
+    },
+    {
+      "name": "sync_upload",
+      "t": "17:30:32",
+      "fname": "沈府后巷小门.png",
+      "subfolder": "漫剧/旧花轿/refs/scene",
+      "view_ok": true,
+      "nbytes": 2899
+    },
+    {
+      "name": "sync_done",
+      "t": "17:30:32",
+      "uploaded": 4,
+      "paths": [
+        "漫剧/旧花轿/refs/character/苏小满.png",
+        "漫剧/旧花轿/refs/character/媒婆.png",
+        "漫剧/旧花轿/refs/character/沈砚白.png",
+        "漫剧/旧花轿/refs/scene/沈府后巷小门.png"
+      ]
+    },
+    {
+      "name": "autobind",
+      "t": "17:30:33",
+      "bind": {
+        "ok": true,
+        "changed": true,
+        "shots": 14,
+        "bound_char": 13,
+        "bound_scene": 14,
+        "char_ratio": 0.9285714285714286,
+        "scene_ratio": 1.0,
+        "char_files": [
+          "媒婆.png",
+          "沈砚白.png",
+          "苏小满.png"
+        ],
+        "scene_files": [
+          "沈府后巷小门.png"
+        ]
+      },
+      "gate": {
+        "ok": true,
+        "checked": 14,
+        "char_files": [
+          "媒婆.png",
+          "沈砚白.png",
+          "苏小满.png"
+        ],
+        "scene_files": [
+          "沈府后巷小门.png"
+        ]
+      }
+    },
+    {
+      "name": "zone2_submit",
+      "t": "17:30:33",
+      "resp": {
+        "ok": true,
+        "mode": "stage",
+        "steps": 1
+      }
+    },
+    {
+      "name": "zone2_poll",
+      "t": "17:30:33",
+      "state": "running",
+      "current": {
+        "stage": "zone2",
+        "stage_name": "区二 · 逐镜出图",
+        "shot": 2
+      },
+      "last": {
+        "level": "info",
+        "text": "▶ 区二 · 逐镜出图（第 2 镜）"
+      },
+      "errors": []
+    },
+    {
+      "name": "zone2_poll",
+      "t": "17:30:36",
+      "state": "running",
+      "current": {
+        "stage": "zone2",
+        "stage_name": "区二 · 逐镜出图",
+        "shot": 2
+      },
+      "last": {
+        "level": "ok",
+        "text": "[remote] 参考已同步 output/漫剧/旧花轿/refs/scene/沈府后巷小门.png"
+      },
+      "errors": []
+    },
+    {
+      "name": "zone2_poll",
+      "t": "17:30:39",
+      "state": "running",
+      "current": {
+        "stage": "zone2",
+        "stage_name": "区二 · 逐镜出图",
+        "shot": 2
+      },
+      "last": {
+        "t": 1.72,
+        "level": "info",
+        "text": "执行 「云端·负向」CLIPTextEncode"
+      },
+      "errors": []
+    },
+    {
+      "name": "zone2_poll",
+      "t": "17:30:42",
+      "state": "running",
+      "current": {
+        "stage": "zone2",
+        "stage_name": "区二 · 逐镜出图",
+        "shot": 2
+      },
+      "last": {
+        "t": 3.96,
+        "level": "info",
+        "text": "执行 「云端·采样器」云端 GPU 出图（采样）"
+      },
+      "errors": []
+    },
+    {
+      "name": "zone2_poll",
+      "t": "17:30:45",
+      "state": "running",
+      "current": {
+        "stage": "zone2",
+        "stage_name": "区二 · 逐镜出图",
+        "shot": 2
+      },
+      "last": {
+        "t": 3.96,
+        "level": "info",
+        "text": "执行 「云端·采样器」云端 GPU 出图（采样）"
+      },
+      "errors": []
+    },
+    {
+      "name": "zone2_poll",
+      "t": "17:30:48",
+      "state": "running",
+      "current": {
+        "stage": "zone2",
+        "stage_name": "区二 · 逐镜出图",
+        "shot": 2
+      },
+      "last": {
+        "t": 10.99,
+        "level": "info",
+        "text": "执行 「★ 存图 → output/漫剧/<剧名>/shots/镜NNN」保存图片"
+      },
+      "errors": []
+    },
+    {
+      "name": "zone2_poll",
+      "t": "17:30:51",
+      "state": "done",
+      "current": null,
+      "last": {
+        "t": 11.76,
+        "level": "ok",
+        "text": "执行完成"
+      },
+      "errors": []
+    },
+    {
+      "name": "zone2_result",
+      "t": "17:30:51",
+      "pipeline_state": "done",
+      "shot2_size": 1522967,
+      "shot2_mtime": "2026-10-31 17:30:49",
+      "ref_log_n": 3,
+      "ref_logs": [
+        {
+          "level": "ok",
+          "text": "自动绑定参考：定妆 13/14｜场景 14/14｜资产 character=媒婆.png、沈砚白.png、苏小满.png scene=沈府后巷小门.png（无变更）"
+        },
+        {
+          "level": "ok",
+          "text": "[remote] 参考已同步 output/漫剧/旧花轿/refs/character/苏小满.png"
+        },
+        {
+          "level": "ok",
+          "text": "[remote] 参考已同步 output/漫剧/旧花轿/refs/scene/沈府后巷小门.png"
+        }
+      ],
+      "errors": [],
+      "job_state": "done"
+    },
+    {
+      "name": "compose_submit",
+      "t": "17:30:51",
+      "resp": {
+        "ok": true,
+        "mode": "stage",
+        "steps": 1
+      }
+    },
+    {
+      "name": "compose_poll",
+      "t": "17:30:51",
+      "state": "running",
+      "last": {
+        "level": "info",
+        "text": "合成成片 阶段强制本机（remote 通道只用于出图/静转动）：http://127.0.0.1:8188"
+      },
+      "errors": []
+    },
+    {
+      "name": "compose_poll",
+      "t": "17:31:54",
+      "state": "done",
+      "last": {
+        "level": "ok",
+        "text": "全部完成"
+      },
+      "errors": []
+    },
+    {
+      "name": "compose_result",
+      "t": "17:31:54",
+      "pipeline_state": "done",
+      "errors": [],
+      "mp4_exists": true,
+      "mp4_size": 17554744,
+      "mp4_mtime": "2026-10-31 17:31:53",
+      "clip_hint_lines": [
+        "▶ 合成成片",
+        "合成成片 阶段强制本机（remote 通道只用于出图/静转动）：http://127.0.0.1:8188",
+        "执行 「★ 合成成片（size 下拉：竖屏/横屏）」合成成片"
+      ],
+      "texts_head": [
+        "✅ 成片：E:\\ComfyUI-aki\\ComfyUI-aki-v3.2\\ComfyUI\\output\\漫剧/旧花轿/成片.mp4\n镜头 14 个｜时长 73.2s（1.22 分钟）｜1080x1920@30fps｜16.7 MB｜交替｜烧录字幕\n⚠ 第 14 镜没找到图片，已用黑屏垫上——检查出图目录：E:\\ComfyUI-aki\\ComfyUI-aki-v3.2\\ComfyUI\\output\\漫剧/旧花轿/shots",
+        "✅ 成片：E:\\ComfyUI-aki\\ComfyUI-aki-v3.2\\ComfyUI\\output\\漫剧/旧花轿/成片.mp4\n镜头 14 个｜时长 73.2s（1.22 分钟）｜1080x1920@30fps｜16.7 MB｜交替｜烧录字幕\n⚠ 第 14 镜没找到图片，已用黑屏垫上——检查出图目录：E:\\ComfyUI-aki\\ComfyUI-aki-v3.2\\ComfyUI\\output\\漫剧/旧花轿/shots",
+        "✅ 成片：E:\\ComfyUI-aki\\ComfyUI-aki-v3.2\\ComfyUI\\output\\漫剧/旧花轿/成片.mp4\n镜头 14 个｜时长 73.2s（1.22 分钟）｜1080x1920@30fps｜16.7 MB｜交替｜烧录字幕\n⚠ 第 14 镜没找到图片，已用黑屏垫上——检查出图目录：E:\\ComfyUI-aki\\ComfyUI-aki-v3.2\\ComfyUI\\output\\漫剧/旧花轿/shots"
+      ]
+    }
+  ],
+  "ok": true,
+  "started": "2026-10-31 17:30:31",
+  "zone2_ok": true,
+  "compose_ok": true,
+  "sync_ok": true,
+  "finished": "2026-10-31 17:31:54"
+}

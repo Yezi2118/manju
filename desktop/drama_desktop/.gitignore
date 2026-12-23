@@ -1,0 +1,29 @@
+# 运行时数据与产物（不入库）
+data/
+data-test-p2-upload/
+_agent_scratch/
+__pycache__/
+*.pyc
+
+# 历史备份（磁盘保留，git 由提交历史承担）
+_backups/
+ui-legacy-*/
+ui.bak-*/
+ui/*.bak*
+*.bak
+*.bak-*
+
+# 运行日志与临时物
+*.log
+*.err
+*.out
+_desk*
+_*.out
+_*.err
+/*.png
+/*.mp4
+*.tsbuildinfo
+
+# 含密钥/本机环境的文件永不入库
+xgc_token.txt
+*.env

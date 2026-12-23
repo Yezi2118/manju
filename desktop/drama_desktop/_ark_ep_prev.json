@@ -1,0 +1,20 @@
+{
+  "before": {
+    "llm_model": "doubao-seed-evolving-latest-version",
+    "doubao_llm_model": "doubao-seed-evolving-latest-version",
+    "doubao_img_model": "doubao-seedream-5-0-pro-260628",
+    "doubao_vid_model": "doubao-seedance-2-0-260128"
+  },
+  "after": {
+    "llm_model": "ep-20261101120953-2l55z",
+    "doubao_llm_model": "ep-20261101120953-2l55z",
+    "doubao_img_model": "ep-20261101121113-244n7",
+    "doubao_vid_model": "doubao-seedance-2-0-260128"
+  },
+  "chat": {
+    "http": 403,
+    "pass": false,
+    "model_not_open": false,
+    "access_denied": true
+  }
+}

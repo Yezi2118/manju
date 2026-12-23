@@ -1,0 +1,161 @@
+﻿def _handle_run(self, body):
+    if self.busy():
+        raise WorkflowError("已有任务在跑，请先等它结束或点「停止」")
+    mode = body.get("mode") or "stage"
+    params = dict(self.settings)
+    params.update(body.get("params") or {})
+    # 参数落盘（下次打开就是上次的设置）
+    self.save_settings({k: v for k, v in (body.get("params") or {}).items()
+                        if k in DEFAULT_SETTINGS})
+
+    shots = self.shot_count(params)
+
+    if mode == "stage":
+        key = body.get("stage")
+        if key not in STAGE_BY_KEY:
+            raise WorkflowError("未知阶段：%s" % key)
+        stage = STAGE_BY_KEY[key]
+        plan = []
+        if stage["loop"]:
+            which = body.get("shots") or "all"
+            if which == "all":
+                if shots <= 0:
+                    raise WorkflowError(
+                        "还没有分镜表（%s），请先跑「区一 · 剧本 → 分镜表」"
+                        % self.csv_path(params))
+                plan = [(key, i) for i in range(1, shots + 1)]
+            else:
+                try:
+                    plan = [(key, int(i)) for i in
+                            (which if isinstance(which, list) else [which])]
+                except (TypeError, ValueError):
+                    raise WorkflowError("shots 参数不合法：%r" % (which,))
+                if not plan:
+                    raise WorkflowError("没有指定要跑的镜头")
+                # ⭐ 单镜分支原来漏了这道守卫：分镜表为空时照样提交，
+                #    取镜节点拿不到提示词 ⇒ 生成一张「只有画风词」的废图，
+                #    还标记成成功。宁可这里直接拦下。
+                if shots <= 0:
+                    raise WorkflowError(
+                        "还没有分镜表（%s），请先跑「区一 · 剧本 → 分镜表」"
+                        % self.csv_path(params))
+        else:
+            plan = [(key, None)]
+        # ⭐⭐ i2v 的前置检查：静转动需要「每镜已有一张图」。
+        #    工作流里 Kling 的 start_frame 连在出图链（SaveImage 上游）上，
+        #    所以 i2v 阶段**会连带跑一遍出图** —— 用户看到「Krea 2 Image」
+        #    计费提示其实是对的，但他往往以为自己已经出过图了。
+        #    这里在**提交前**把真实情况说清楚，避免他花了一轮云端出图的钱
+        #    才发现方向不对。
+        if key == "i2v":
+            sd = os.path.join(self.episode_dir(params), "shots")
+            have = 0
+            if os.path.isdir(sd):
+                have = len([f for f in os.listdir(sd)
+                            if os.path.splitext(f)[1].lower()
+                            in (".png", ".jpg", ".jpeg", ".webp")])
+            if have == 0:
+                direct = _img_direct_ready(params)
+                raise WorkflowError(
+                    "还没有任何出图（%s 里没有图片），静转动没有可用的首帧。\n"
+                    "→ 先跑「区二 · 逐镜出图」把画面生成出来。\n"
+                    "→ 当前区二%s。"
+                    % (sd, "会直连你的中转站出图（不扣 Comfy 额度）" if direct
+                       else "会走 ComfyUI 云端引擎（**会扣 Comfy 额度**）"))
+        # ⭐ 配音阶段：把「只重配这几镜」透传给 DramaVoiceAll.only_shots。
+        #    它是个**非连线**输入，不参与缓存签名，所以必须显式写值。
+        sel = body.get("shots")
+        if key == "voice" and sel and sel != "all":
+            ids = sel if isinstance(sel, list) else [sel]
+            params["only_shots"] = ",".join(str(int(i)) for i in ids)
+        self.start_plan(plan, mode, params)
+        return {"ok": True, "mode": mode, "steps": len(plan)}
+
+    # 全流程
+    csv_exists = count_csv_rows(self.csv_path(params)) is not None
+    need_zone1 = not (params.get("reuse_csv") and csv_exists)
+    shots = self.shot_count(params)
+    if need_zone1:
+        shots = 0          # 分镜表还没生成，后面按生成结果来
+    if shots <= 0 and not need_zone1:
+        raise WorkflowError(
+            "分镜表不存在或为空（%s）。请取消「复用已有分镜表」，让全流程先跑区一。"
+            % self.csv_path(params))
+
+    plan = []
+    for key in FULL_ORDER:
+        if key == "zone1":
+            if need_zone1:
+                plan.append((key, None))
+            continue
+        if key in ("zone2", "i2v"):
+            n = shots if not need_zone1 else 0
+            if n <= 0:
+                # 区一 刚跑完才知道镜头数，这一步留给「分步执行」更可控
+                continue
+            plan.extend([(key, i) for i in range(1, n + 1)])
+            continue
+        plan.append((key, None))
+
+    if not plan:
+        raise WorkflowError("没有可执行的步骤")
+    self.start_plan(plan, mode, params)
+    return {"ok": True, "mode": mode, "steps": len(plan)}
+
+
+def _drop_image_gen_branch(prompt):
+    """从 prompt 里删掉「出图」分支（云端厂商 + 本地 SD + 出图开关）。
+
+    ⭐ 用途：i2v 复用已存图片时，这些节点根本不会执行 —— 但它们在
+    `prune_to_ancestors` 里仍是 Kling 的上游（通过 start_frame），
+    于是成本护栏会把 `Krea 2 Image` 之类算进去，虚报一次扣费。
+
+    ⚠️ 只删「确实不再被引用」的节点：删完后再扫一遍，确认没有任何
+    保留节点还指着它们（保守起见直接按整棵子树算，不猜）。
+    """
+    try:
+        # 出图链的根：所有云端出图厂商 + 本地 SD 系列
+        gen_types = (
+            "GeminiNanoBanana", "ByteDanceSeedream", "Flux2Image", "Krea2Image",
+            "OpenAIGPTImage", "GrokImage", "CheckpointLoaderSimple",
+            "CLIPTextEncode", "EmptyLatentImage", "KSampler", "VAEDecode",
+            "ImageScale", "ComfySwitchNode", "ImpactSwitch",
+        )
+        kill = set()
+        for nid, node in (prompt or {}).items():
+            ct = str(node.get("class_type") or "")
+            if any(ct.startswith(t) for t in gen_types):
+                kill.add(str(nid))
+        if not kill:
+            return prompt
+
+        # 沿 kill 集合反向把「只服务于出图」的上游也带上
+        up = {}
+        for nid, node in prompt.items():
+            up[str(nid)] = {str(v[0]) for v in (node.get("inputs") or {}).values()
+                            if isinstance(v, (list, tuple)) and len(v) == 2
+                            and isinstance(v[0], str)}
+        stack = list(kill)
+        while stack:
+            cur = stack.pop()
+            for p in up.get(cur, ()):
+                if p in prompt:
+                    kill.add(p)
+                    stack.append(p)
+
+        # 保留节点里若还有指向 kill 的，说明删过头了 —— 那些必须留下
+        keep_refs = set()
+        for nid, node in prompt.items():
+            if str(nid) in kill:
+                continue
+            for v in (node.get("inputs") or {}).values():
+                if isinstance(v, (list, tuple)) and len(v) == 2 \
+                        and isinstance(v[0], str) and v[0] in kill:
+                    keep_refs.add(v[0])
+        kill -= keep_refs
+        return {k: v for k, v in prompt.items() if str(k) not in kill}
+    except Exception:
+        return prompt
+
+
+def _handle_stop(self):

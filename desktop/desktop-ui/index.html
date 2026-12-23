@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>漫剧桌面端</title>
+</head>
+<body>
+<div id="root"></div>
+<script>
+/* 在样式表生效前定皮肤，避免深色/米黄皮肤启动时白闪一下。
+   这一段必须内联 —— 外链的 bundle 太晚。
+   优先级：?skin=xxx（临时预览，不落盘） > localStorage > 默认浅色。
+   ⚠️ 必须放在 <body> 末尾：Semi 的深色 token 选择器是 `body[theme-mode=dark]`
+      （实测 semi.min.css 里只有 body 版本，没有 html 版本），
+      而放在 <head> 里时 document.body 还是 null ⇒ 设不上 ⇒ 深色永远不生效。 */
+(function () {
+  var OK = ['light', 'dark', 'sepia', 'celadon'];
+  var m = /[?&]skin=([a-zA-Z]+)/.exec(location.search);
+  var s = m && OK.indexOf(m[1].toLowerCase()) >= 0 ? m[1].toLowerCase() : null;
+  if (!s) { try { s = localStorage.getItem('drama.skin'); } catch (e) { s = null; } }
+  if (!s || OK.indexOf(s) < 0) s = 'light';
+  var mode = (s === 'dark') ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-skin', s);
+  document.documentElement.setAttribute('theme-mode', mode);
+  document.body.setAttribute('theme-mode', mode);
+})();
+</script>
+<script type="module" src="/src/main.tsx"></script>
+</body>
+</html>

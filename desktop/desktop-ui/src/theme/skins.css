@@ -1,0 +1,3954 @@
+﻿/* ══════════════════════════════════════════════════════════════════
+   全局样式 —— 只做三件事：
+     1) 4 套皮肤的 **Semi token 覆盖**（护眼米黄 / 青瓷；深色走 Semi 官方 dark）
+     2) 布局骨架（吸顶顶栏 / 可折叠侧栏 / 内容滚动区 / 吸底动作条）
+     3) 少量 Semi 覆盖（分镜卡的密度、缩略图比例）
+   ⚠️ 颜色一律用 `var(--semi-color-*)`，禁止硬编码 —— 这是本项目的红线。
+   ══════════════════════════════════════════════════════════════════ */
+
+/* ── 应用级自定义 token（由 Semi token 派生，不引入新颜色）────────── */
+:root {
+  /* 顶栏高度：吸顶与滚动定位都要用，所以必须有唯一来源 */
+  --drama-topbar-h: 56px;
+  /* 侧栏宽度 */
+  --drama-sider-w: 280px;
+  --drama-sider-w-collapsed: 60px;
+  /* 吸底动作条实测高度（JS 写回；内容换行时会变） */
+  --drama-actionbar-h: 68px;
+  /* 缩略图宽高比（竖屏漫剧 9:16） */
+  --drama-thumb-ratio: 9 / 16;
+}
+
+/* ══ 皮肤一：护眼米黄 ═════════════════════════════════════════════
+   light 模式 + 暖色底。只覆盖「背景 / 文本 / 边框 / 填充」四组，
+   组件自身的语义色（primary/success/danger）保留 Semi 默认。 */
+html[data-skin='sepia'] body {
+  --semi-color-bg-0: #fbf6ea;
+  --semi-color-bg-1: #f7f0e0;
+  --semi-color-bg-2: #f3ecda;
+  --semi-color-bg-3: #ede4ce;
+  --semi-color-bg-4: #e6dbc0;
+
+  --semi-color-fill-0: rgba(122, 90, 40, 0.06);
+  --semi-color-fill-1: rgba(122, 90, 40, 0.1);
+  --semi-color-fill-2: rgba(122, 90, 40, 0.15);
+
+  --semi-color-text-0: #3a2f1f;
+  --semi-color-text-1: #5c4a30;
+  --semi-color-text-2: #7d6845;
+  --semi-color-text-3: #a08c66;
+
+  --semi-color-border: #ddcfae;
+  --semi-color-white: #fdfaf3;
+
+  --semi-color-primary: #a9743a;
+  --semi-color-primary-hover: #bd8447;
+  --semi-color-primary-active: #8d5f2d;
+  --semi-color-primary-light-default: rgba(169, 116, 58, 0.12);
+  --semi-color-primary-light-hover: rgba(169, 116, 58, 0.2);
+  --semi-color-primary-light-active: rgba(169, 116, 58, 0.28);
+
+  --semi-color-success: #4f7a3a;
+  --semi-color-warning: #b8860b;
+  --semi-color-danger: #a5453a;
+  --semi-color-info: #7d6845;
+}
+
+/* ══ 皮肤二：青瓷 ═════════════════════════════════════════════════
+   light 模式 + 青绿主色 + 微冷底。 */
+html[data-skin='celadon'] body {
+  --semi-color-bg-0: #f4f8f6;
+  --semi-color-bg-1: #eef4f1;
+  --semi-color-bg-2: #e6f0eb;
+  --semi-color-bg-3: #dbe9e2;
+  --semi-color-bg-4: #cee0d7;
+
+  --semi-color-fill-0: rgba(47, 125, 107, 0.06);
+  --semi-color-fill-1: rgba(47, 125, 107, 0.1);
+  --semi-color-fill-2: rgba(47, 125, 107, 0.16);
+
+  --semi-color-text-0: #1e2b27;
+  --semi-color-text-1: #33473f;
+  --semi-color-text-2: #4f655c;
+  --semi-color-text-3: #7c9189;
+
+  --semi-color-border: #c6d8d0;
+  --semi-color-white: #fbfdfc;
+
+  --semi-color-primary: #2f7d6b;
+  --semi-color-primary-hover: #3b9380;
+  --semi-color-primary-active: #266555;
+  --semi-color-primary-light-default: rgba(47, 125, 107, 0.12);
+  --semi-color-primary-light-hover: rgba(47, 125, 107, 0.2);
+  --semi-color-primary-light-active: rgba(47, 125, 107, 0.28);
+
+  --semi-color-success: #3d8a5f;
+  --semi-color-warning: #c98a1b;
+  --semi-color-danger: #c0503f;
+  --semi-color-info: #4f655c;
+}
+
+/* ══ 皮肤三/四：深色由 Semi 官方 dark token 负责，这里只补两个应用级
+   变量（顶栏/侧栏用 bg-0 会更亮，深色下要压暗一档才分得开层次）。 */
+html[data-skin='dark'] {
+  --semi-color-bg-0: #16181c;
+  --semi-color-bg-1: #1c1f23;
+  --semi-color-bg-2: #23272c;
+  --semi-color-bg-3: #2b3036;
+  --semi-color-bg-4: #343a41;
+  --semi-color-border: #3a4048;
+}
+
+/* ── 基础重置 ──────────────────────────────────────────────────── */
+* { box-sizing: border-box; }
+
+html, body, #root { height: 100%; margin: 0; padding: 0; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
+  font-size: 13px;
+  color: var(--semi-color-text-0);
+  background: var(--semi-color-bg-1);
+  overflow: hidden;                 /* 滚动交给内容区，顶栏/侧栏不跟着滚 */
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 切换皮肤时给颜色一个短过渡，避免生硬闪一下；
+   动画结束后由 JS 摘掉，否则所有 hover 都会带上延迟、手感变钝。 */
+html.skin-anim,
+html.skin-anim body,
+html.skin-anim * {
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+/* ══ 布局骨架 ════════════════════════════════════════════════════ */
+.drama-shell {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* left-right chrome: full-height sider | TopBar+Content+ActionBar */
+.drama-shell--lr {
+  flex-direction: row;
+  align-items: stretch;
+}
+.drama-shell--lr .drama-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.drama-shell--lr .drama-sider {
+  height: 100%;
+  align-self: stretch;
+  z-index: 25;
+}
+.drama-shell--lr .drama-sider .semi-navigation {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+  overflow-y: auto;
+}
+.drama-shell--lr .drama-sider .semi-navigation-item {
+  position: relative;
+}
+.drama-shell--lr .drama-sider .semi-navigation-item-selected {
+  background: var(--semi-color-primary-light-default) !important;
+  color: var(--semi-color-primary);
+}
+.drama-shell--lr .drama-sider .semi-navigation-item-selected::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: var(--semi-color-primary);
+}
+.drama-shell--lr .drama-actionbar {
+  position: relative;
+  left: auto;
+  right: auto;
+  bottom: auto;
+  flex: 0 0 auto;
+  z-index: 20;
+}
+.drama-shell--lr .drama-content {
+  padding-bottom: 20px;
+}
+
+
+/* ── 顶部导航区 ── */
+.drama-topbar {
+  height: var(--drama-topbar-h);
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  background: var(--semi-color-bg-0);
+  border-bottom: 1px solid var(--semi-color-border);
+  z-index: 20;
+}
+/* ⭐ 品牌文字**必须** nowrap + 不被压缩 ——
+   默认 flex-shrink:1，窄窗口下被压缩后中文会逐字换行（旧前端实测：
+   800px 视口下品牌块高 102px，把顶栏撑到 241px）。 */
+.drama-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  flex: 0 0 auto;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--semi-color-text-0);
+  margin-right: auto;               /* 用自身规则做右推，避免断点被滚动条宽度骗 */
+}
+.drama-brand .drama-brand-logo {
+  font-size: 18px;
+  line-height: 1;
+}
+.drama-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+/* 顶栏进度 pill */
+.drama-runpill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--semi-color-primary-light-default);
+  color: var(--semi-color-primary);
+  font-size: 12px;
+  white-space: nowrap;
+  max-width: 380px;
+}
+.drama-runpill .drama-runpill-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 150px;
+}
+.drama-runpill .drama-runpill-bar {
+  width: 84px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--semi-color-fill-2);
+  overflow: hidden;
+  flex: 0 0 auto;
+}
+.drama-runpill .drama-runpill-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--semi-color-primary);
+  transition: width 0.3s ease;
+}
+.drama-runpill .drama-runpill-pct {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  min-width: 34px;
+  text-align: right;
+}
+
+/* ── 主体：左菜单 + 右内容 ── */
+.drama-body {
+  flex: 1 1 auto;
+  display: flex;
+  min-height: 0;                    /* 关键：否则子元素撑破父级、内容区不滚 */
+}
+
+.drama-sider {
+  flex: 0 0 auto;
+  background: var(--semi-color-bg-0);
+  border-right: 1px solid var(--semi-color-border);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: width 0.18s ease;
+}
+.drama-sider .semi-navigation {
+  height: 100%;
+  border-right: none;
+  background: transparent;
+}
+/* 侧栏底部信息区（剧集摘要 + 打开日志） */
+.drama-sider-foot {
+  flex: 0 0 auto;
+  border-top: 1px solid var(--semi-color-border);
+  padding: 8px 10px 10px;
+  font-size: 11.5px;
+  color: var(--semi-color-text-2);
+  line-height: 1.7;
+  white-space: nowrap;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.drama-sider-foot-meta {
+  min-width: 0;
+  overflow: hidden;
+}
+.drama-sider-foot code {
+  font-size: 11px;
+  color: var(--semi-color-text-1);
+  word-break: break-all;
+  white-space: normal;
+}
+.drama-sider-support {
+  border-radius: 8px !important;
+  font-weight: 600 !important;
+}
+
+/* 内容区：独立滚动容器（顶栏/侧栏固定） */
+.drama-content {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: var(--semi-color-bg-1);
+  padding: 0 0 calc(var(--drama-actionbar-h) + 20px);
+  scroll-behavior: smooth;
+}
+
+/* ── 统一页头（面包屑 + 标题 + 操作）── */
+.drama-pagehead {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 20px;
+  background: color-mix(in srgb, var(--semi-color-bg-1) 88%, transparent);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--semi-color-border);
+}
+.drama-pagehead .drama-ph-title {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.drama-pagehead .drama-ph-title > h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--semi-color-text-0);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.drama-pagehead .drama-ph-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.drama-pagebody {
+  padding: 16px 20px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* ── 吸底动作条 ── */
+.drama-actionbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 20px;
+  background: var(--semi-color-bg-0);
+  border-top: 1px solid var(--semi-color-border);
+  box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.06);
+}
+.drama-actionbar .drama-ab-progress {
+  flex: 1 1 240px;
+  min-width: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.drama-actionbar .drama-ab-progress .drama-ab-sub {
+  font-size: 11.5px;
+  color: var(--semi-color-text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ══ 分镜卡 ══════════════════════════════════════════════════════ */
+.drama-shotgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(272px, 1fr));
+  gap: 12px;
+}
+.drama-shotcard {
+  display: flex;
+  flex-direction: column;
+  background: var(--semi-color-bg-0);
+  border: 1px solid var(--semi-color-border);
+  border-radius: var(--semi-border-radius-medium, 6px);
+  overflow: hidden;
+  transition: box-shadow 0.15s ease, border-color 0.15s ease;
+}
+.drama-shotcard:hover {
+  box-shadow: var(--semi-shadow-elevated, 0 2px 8px rgba(0, 0, 0, 0.08));
+}
+.drama-shotcard.is-generating {
+  border-color: var(--semi-color-primary);
+  box-shadow: 0 0 0 2px var(--semi-color-primary-light-default);
+}
+.drama-shotcard.is-dragging { opacity: 0.45; }
+.drama-shotcard.is-drop-target {
+  border-color: var(--semi-color-primary);
+  border-style: dashed;
+}
+
+.drama-sc-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--semi-color-border);
+  background: var(--semi-color-bg-1);
+}
+.drama-sc-no {
+  font-weight: 600;
+  font-size: 12.5px;
+  color: var(--semi-color-text-0);
+  cursor: grab;
+  white-space: nowrap;
+  flex: 0 0 auto;
+  user-select: none;
+}
+.drama-sc-no:active { cursor: grabbing; }
+.drama-sc-badges {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-left: auto;
+  min-width: 0;
+}
+
+/* 缩略图：竖屏 9:16 —— 与成片比例一致，所见即所得 */
+.drama-sc-thumb {
+  position: relative;
+  width: 100%;
+  aspect-ratio: var(--drama-thumb-ratio);
+  background: var(--semi-color-fill-0);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-bottom: 1px solid var(--semi-color-border);
+}
+.drama-sc-thumb img,
+.drama-sc-thumb video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.drama-sc-thumb .drama-sc-ph {
+  color: var(--semi-color-text-3);
+  font-size: 12px;
+  text-align: center;
+  line-height: 1.7;
+}
+.drama-sc-ver {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--semi-color-overlay-bg, rgba(0, 0, 0, 0.6));
+  color: var(--semi-color-white);
+}
+
+.drama-sc-body {
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1 1 auto;
+}
+.drama-sc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.drama-sc-field > label,
+.drama-sc-label {
+  font-size: 11.5px;
+  color: var(--semi-color-text-2);
+  white-space: nowrap;
+}
+.drama-sc-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 6px;
+}
+.drama-sc-row-primary {
+  grid-template-columns: 1.2fr 0.9fr 1fr;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--semi-color-fill-0);
+  border: 1px dashed var(--semi-color-border);
+}
+.drama-sc-actions {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  padding: 7px 10px;
+  border-top: 1px solid var(--semi-color-border);
+  background: var(--semi-color-bg-1);
+  flex-wrap: wrap;
+}
+.drama-sc-actions .drama-sc-gen { flex: 1 1 auto; }
+
+/* 卡内进度条（单镜生成时最需要看到） */
+.drama-sc-prog {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--semi-color-border);
+  background: var(--semi-color-primary-light-default);
+}
+
+/* 参考素材槽 */
+.drama-refbox {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px;
+  border-radius: var(--semi-border-radius-small, 4px);
+  background: var(--semi-color-fill-0);
+  border: 1px dashed transparent;
+}
+.drama-refbox.is-needed {
+  border-color: var(--semi-color-warning);
+  background: var(--semi-color-warning-light-default, var(--semi-color-fill-0));
+}
+.drama-ref-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--semi-color-text-2);
+}
+.drama-ref-head em { font-style: normal; color: var(--semi-color-text-3); }
+.drama-ref-head .drama-ref-state {
+  margin-left: auto;
+  color: var(--semi-color-text-1);
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.drama-ref-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.drama-ref-thumb {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--semi-border-radius-small, 4px);
+  object-fit: cover;
+  border: 1px solid var(--semi-color-border);
+  flex: 0 0 auto;
+}
+.drama-ref-hint {
+  font-size: 11px;
+  color: var(--semi-color-text-3);
+  line-height: 1.6;
+}
+
+/* 一致性 / 剧情提示（画在卡片上） */
+.drama-sc-note {
+  margin: 0 10px 8px;
+  padding: 6px 8px;
+  border-radius: var(--semi-border-radius-small, 4px);
+  font-size: 11.5px;
+  line-height: 1.6;
+  background: var(--semi-color-warning-light-default, var(--semi-color-fill-0));
+  color: var(--semi-color-text-1);
+}
+
+/* ══ 情绪曲线 ═══════════════════════════════════════════════════ */
+.drama-curve-wrap {
+  background: var(--semi-color-fill-0);
+  border-radius: var(--semi-border-radius-medium, 6px);
+  padding: 8px;
+}
+.drama-curve-wrap svg { display: block; }
+
+.drama-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: var(--semi-color-fill-1);
+  color: var(--semi-color-text-1);
+  margin: 0 6px 6px 0;
+}
+.drama-chip b {
+  color: var(--semi-color-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ══ 产物列表 ═══════════════════════════════════════════════════ */
+.drama-out-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: var(--semi-border-radius-small, 4px);
+  border: 1px solid var(--semi-color-border);
+  margin-bottom: 5px;
+  background: var(--semi-color-bg-0);
+}
+.drama-out-row .drama-out-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--semi-color-text-1);
+}
+
+/* 日志 */
+.drama-log {
+  font-family: 'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace;
+  font-size: 11.5px;
+  line-height: 1.65;
+  background: var(--semi-color-fill-0);
+  border-radius: var(--semi-border-radius-small, 4px);
+  padding: 8px;
+  max-height: 320px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.drama-log .drama-log-line { display: flex; gap: 6px; }
+.drama-log .drama-log-line > .t {
+  color: var(--semi-color-text-3);
+  flex: 0 0 auto;
+}
+.drama-log .level-error { color: var(--semi-color-danger); }
+.drama-log .level-warn { color: var(--semi-color-warning); }
+.drama-log .level-ok { color: var(--semi-color-success); }
+
+/* ══ 杂项 ══════════════════════════════════════════════════════ */
+.drama-drop {
+  border: 1px dashed var(--semi-color-border);
+  border-radius: var(--semi-border-radius-medium, 6px);
+  padding: 16px 12px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--semi-color-text-2);
+  cursor: pointer;
+  background: var(--semi-color-fill-0);
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.drama-drop:hover,
+.drama-drop.is-hot {
+  border-color: var(--semi-color-primary);
+  background: var(--semi-color-primary-light-default);
+  color: var(--semi-color-primary);
+}
+.drama-mono {
+  font-family: 'Cascadia Mono', Consolas, Menlo, monospace;
+  font-size: 11.5px;
+  word-break: break-all;
+  color: var(--semi-color-text-2);
+}
+.drama-muted { color: var(--semi-color-text-3); font-size: 12px; }
+.drama-kv {
+  display: flex;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 2;
+}
+.drama-kv > span:first-child {
+  color: var(--semi-color-text-3);
+  flex: 0 0 auto;
+  min-width: 76px;
+}
+.drama-kv > span:last-child { color: var(--semi-color-text-0); word-break: break-all; }
+
+/* 分镜空态 */
+.drama-empty {
+  padding: 40px 20px;
+  text-align: center;
+  color: var(--semi-color-text-3);
+  font-size: 13px;
+  line-height: 2;
+}
+
+/* 滚动条（用 token，深色下才不会突兀） */
+.drama-content::-webkit-scrollbar,
+.drama-log::-webkit-scrollbar { width: 10px; height: 10px; }
+.drama-content::-webkit-scrollbar-thumb,
+.drama-log::-webkit-scrollbar-thumb {
+  background: var(--semi-color-fill-2);
+  border-radius: 5px;
+}
+.drama-content::-webkit-scrollbar-track { background: transparent; }
+
+/* ══ 骨架屏 ══════════════════════════════════════════════════════
+   ⭐ 与真实卡片同底色/同圆角，加载完切换时几乎不跳动。
+   ⚠️ 颜色一律走 token，4 套皮肤自动跟随，不写死灰。 */
+.drama-skel-card {
+  padding: 16px;
+  border-radius: 8px;
+  background: var(--semi-color-bg-0);
+  border: 1px solid var(--semi-color-border);
+}
+
+
+/* ══ 我的首页仪表盘 ═══════════════════════════════════════════════
+   Hero + 2×2 能力卡 + 右侧状态栏；窄屏改为单列堆叠。 */
+.drama-pagebody--home {
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1 1 auto;
+  height: 100%;
+  overflow: hidden;
+}
+.drama-pagebody--home > * {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.drama-home {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 16px;
+  align-items: start;
+}
+.drama-home-main {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.drama-home-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  min-height: 168px;
+  padding: 22px 24px;
+  color: #fff;
+  background:
+    radial-gradient(1200px 280px at 85% 20%, rgba(255,255,255,0.22), transparent 55%),
+    linear-gradient(120deg, #5b4bff 0%, #7c5cff 38%, #3aa0ff 100%);
+  box-shadow: 0 10px 28px rgba(70, 90, 200, 0.18);
+}
+.drama-home-hero-glow {
+  position: absolute;
+  inset: auto -40px -60px auto;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.16);
+  filter: blur(8px);
+  pointer-events: none;
+}
+.drama-home-hero-art {
+  position: absolute;
+  right: 28px;
+  top: 18px;
+  display: flex;
+  gap: 8px;
+  font-size: 42px;
+  opacity: 0.92;
+  pointer-events: none;
+  user-select: none;
+}
+.drama-home-hero-emoji--2 {
+  transform: translateY(18px) scale(0.85);
+  opacity: 0.85;
+}
+.drama-home-hero-copy {
+  position: relative;
+  z-index: 1;
+  max-width: 640px;
+}
+.drama-home-hero-kicker {
+  margin: 0 0 6px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  opacity: 0.9;
+}
+.drama-home-hero-copy > h1 {
+  margin: 0 0 8px;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.drama-home-hero-sub {
+  margin: 0 0 14px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  opacity: 0.92;
+  max-width: 520px;
+}
+.drama-home-hero-stats {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+}
+.drama-home-hero-stats li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 88px;
+}
+.drama-home-hero-stats b {
+  font-size: 13px;
+}
+.drama-home-hero-stats span {
+  font-size: 11.5px;
+  opacity: 0.85;
+}
+
+.drama-home-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.drama-home-card {
+  appearance: none;
+  border: 1px solid var(--semi-color-border);
+  background: var(--semi-color-bg-0);
+  border-radius: 12px;
+  padding: 14px 14px 14px 12px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+  min-height: 92px;
+}
+.drama-home-card:hover {
+  border-color: var(--semi-color-primary);
+  box-shadow: 0 6px 18px rgba(0,0,0,0.06);
+  transform: translateY(-1px);
+}
+.drama-home-card-accent {
+  width: 4px;
+  align-self: stretch;
+  border-radius: 4px;
+  flex: 0 0 auto;
+}
+.drama-home-card--amber .drama-home-card-accent { background: #f5a623; }
+.drama-home-card--blue .drama-home-card-accent { background: #3b82f6; }
+.drama-home-card--green .drama-home-card-accent { background: #22c55e; }
+.drama-home-card--violet .drama-home-card-accent { background: #8b5cf6; }
+.drama-home-card-icon {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--semi-color-fill-0);
+  color: var(--semi-color-primary);
+  font-size: 18px;
+}
+.drama-home-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.drama-home-card-title {
+  font-size: 14.5px;
+  font-weight: 650;
+  color: var(--semi-color-text-0);
+}
+.drama-home-card-desc {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--semi-color-text-2);
+}
+
+.drama-home-aside {
+  border: 1px solid var(--semi-color-border);
+  background: var(--semi-color-bg-0);
+  border-radius: 12px;
+  overflow: hidden;
+  min-height: 280px;
+}
+.drama-home-aside-head {
+  display: flex;
+  gap: 14px;
+  padding: 12px 14px 0;
+  border-bottom: 1px solid var(--semi-color-border);
+  font-size: 13px;
+  color: var(--semi-color-text-2);
+}
+.drama-home-aside-head > span,
+.drama-home-aside-head > button {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0 0 10px;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.drama-home-aside-head > span {
+  cursor: default;
+}
+.drama-home-aside-head > .is-active {
+  color: var(--semi-color-primary);
+  font-weight: 600;
+  border-bottom: 2px solid var(--semi-color-primary);
+}
+.drama-home-changelog {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.drama-home-changelog > li {
+  padding-bottom: 10px;
+  border-bottom: 1px dashed var(--semi-color-border);
+}
+.drama-home-changelog > li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.drama-home-changelog-title {
+  font-weight: 600;
+  margin: 2px 0 4px;
+  font-size: 13px;
+}
+.drama-home-changelog-sum {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--semi-color-text-2);
+}
+.drama-home-aside-body {
+  padding: 12px 14px 16px;
+}
+.drama-home-status,
+.drama-home-tips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.drama-home-status li > div,
+.drama-home-tips li {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--semi-color-text-0);
+}
+.drama-home-tips li {
+  position: relative;
+  padding-left: 14px;
+  color: var(--semi-color-text-1);
+}
+.drama-home-tips li::before {
+  content: ">>";
+  position: absolute;
+  left: 0;
+  top: 0;
+  color: var(--semi-color-primary);
+  font-size: 11px;
+}
+.drama-home-status .ok { color: var(--semi-color-success); }
+.drama-home-status .bad { color: var(--semi-color-danger); }
+.drama-home-status .warn { color: var(--semi-color-warning); }
+.drama-home-status .mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  word-break: break-all;
+  white-space: normal;
+}
+.drama-home-aside-foot {
+  margin-top: 8px;
+  border-top: 1px dashed var(--semi-color-border);
+  padding-top: 4px;
+}
+.drama-home-link {
+  appearance: none;
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: transparent;
+  color: var(--semi-color-primary);
+  font-size: 12.5px;
+  padding: 6px 0;
+  cursor: pointer;
+}
+.drama-home-link:hover { text-decoration: underline; }
+
+@media (max-width: 1100px) {
+  .drama-home {
+    grid-template-columns: 1fr;
+  }
+  .drama-home-aside {
+    order: 3;
+  }
+}
+@media (max-width: 720px) {
+  .drama-home-cards {
+    grid-template-columns: 1fr;
+  }
+  .drama-home-hero-copy > h1 {
+    font-size: 20px;
+  }
+  .drama-home-hero-art {
+    display: none;
+  }
+}
+
+/* ══ 窄屏适配 ═══════════════════════════════════════════════════
+   ⚠️ 能用 flex 自身规则解决就别用断点 —— 断点比较 window.innerWidth
+   会被滚动条宽度骗（1024 物理窗口实际 998）。这里只处理「侧栏必须让位」
+   这种 flex 解决不了的情况。 */
+@media (max-width: 900px) {
+  .drama-brand .drama-brand-text { display: none; }
+  .drama-shotgrid { grid-template-columns: 1fr; }
+}
+
+/* ── ≤768：侧栏抽屉化 ──
+   窄屏下侧栏不再占位，改为浮层 + 遮罩；顶栏出现菜单按钮。
+   与参考项目同策略：路由切换自动收起（见 AppShell 的 go()）。
+   ⚠️ 选择器必须带 `.drama-topbar` 前缀提高权重 —— 目标是 Semi 的 Button，
+      它自带 `.semi-button { display: inline-flex }`，与本类同为单类选择器
+      (0,1,0)，而 Semi 的 CSS 是**动态 chunk**、加载晚于 skins.css
+      ⇒ 同权重下按源码顺序后者胜 ⇒ 我们的 `display:none` 会被盖掉
+      （实测：1920px 宽屏下菜单按钮仍然可见）。加父级前缀升到 (0,2,0) 即可。 */
+.drama-topbar .drama-navtoggle { display: none; }
+
+@media (max-width: 768px) {
+  .drama-topbar .drama-navtoggle { display: inline-flex; }
+
+  .drama-shell--lr .drama-main { width: 100%; }
+
+  /* 侧栏脱离文档流，默认滑出屏幕外 */
+  .drama-sider {
+    position: fixed;
+    top: var(--drama-topbar-h);
+    left: 0;
+    bottom: 0;
+    z-index: 60;
+    width: var(--drama-sider-w) !important;
+    transform: translateX(-100%);
+    transition: transform 0.22s ease;
+    box-shadow: 2px 0 12px rgba(0, 0, 0, 0.18);
+  }
+  .drama-sider.is-open { transform: translateX(0); }
+
+  /* 抽屉展开时的遮罩：点一下关闭 */
+  .drama-scrim {
+    position: fixed;
+    inset: var(--drama-topbar-h) 0 0 0;
+    z-index: 55;
+    background: rgba(0, 0, 0, 0.42);
+  }
+
+  .drama-content { padding-left: 0; }
+  .drama-pagebody { padding: 12px 12px 0; }
+}
+
+/* === drama-resources (精品资源) === */
+.drama-resources-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
+}
+.drama-resources-card {
+  border: 1px solid var(--semi-color-border);
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: var(--semi-color-bg-1);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.drama-resources-card.is-active {
+  border-color: var(--semi-color-primary);
+  box-shadow: 0 0 0 1px var(--semi-color-primary);
+}
+.drama-resources-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+}
+.drama-resources-card-meta,
+.drama-resources-card-body {
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--semi-color-text-2);
+}
+.drama-resources-hints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.drama-resources-loras {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.drama-resources-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   顶栏右上角用户簇（对齐创客AI：头像 | 分享 | 设置）
+   软绿色按钮；不引入 OS 窗控（浏览器/Edge 自带 chrome）
+   ══════════════════════════════════════════════════════════════════ */
+.drama-topbar-user {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 4px;
+  flex: 0 0 auto;
+}
+.drama-topbar-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  overflow: hidden;
+  flex: 0 0 auto;
+  border: 1.5px solid var(--semi-color-border);
+  background: linear-gradient(135deg, #7dd3fc 0%, #a78bfa 55%, #f0abfc 100%);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55) inset;
+  cursor: default;
+}
+.drama-topbar-avatar .drama-topbar-avatar-svg {
+  display: block;
+  width: 30px;
+  height: 30px;
+}
+.drama-topbar .drama-btn-share,
+.drama-topbar .drama-btn-settings {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(34, 160, 107, 0.22);
+  background: #e8f8ef !important;
+  color: #22a06b !important;
+  font-weight: 500;
+  box-shadow: none;
+}
+.drama-topbar .drama-btn-share:hover,
+.drama-topbar .drama-btn-settings:hover,
+.drama-topbar .drama-btn-share:focus-visible,
+.drama-topbar .drama-btn-settings:focus-visible {
+  background: #d8f3e5 !important;
+  color: #1b8f5c !important;
+  border-color: rgba(34, 160, 107, 0.38);
+}
+.drama-topbar .drama-btn-share .semi-icon,
+.drama-topbar .drama-btn-settings .semi-icon {
+  color: #22a06b;
+}
+/* 设置下拉打开：实心绿底 + 白字/白图标（对齐创客AI） */
+.drama-topbar .drama-btn-settings.is-open,
+.drama-topbar .drama-btn-settings[aria-expanded="true"] {
+  background: #22a06b !important;
+  color: #fff !important;
+  border-color: #1b8f5c;
+}
+.drama-topbar .drama-btn-settings.is-open:hover,
+.drama-topbar .drama-btn-settings[aria-expanded="true"]:hover,
+.drama-topbar .drama-btn-settings.is-open:focus-visible,
+.drama-topbar .drama-btn-settings[aria-expanded="true"]:focus-visible {
+  background: #1b8f5c !important;
+  color: #fff !important;
+  border-color: #177a4e;
+}
+.drama-topbar .drama-btn-settings.is-open .semi-icon,
+.drama-topbar .drama-btn-settings[aria-expanded="true"] .semi-icon {
+  color: #fff !important;
+}
+/* 窄屏时优先保住头像/分享/设置，压缩工作流节点 Tag */
+@media (max-width: 1100px) {
+  .drama-topbar .drama-topbar-wftag {
+    display: none;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   系统设置弹窗（GlobalSettingsModal）—— 左标签 | 右控件
+   ══════════════════════════════════════════════════════════════════ */
+.drama-gs-modal .semi-modal-body {
+  padding-top: 4px;
+}
+.drama-gs-tabs .semi-tabs-bar {
+  margin-bottom: 8px;
+}
+.drama-gs-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 4px 2px 8px;
+  max-height: min(62vh, 520px);
+  overflow: auto;
+}
+.drama-gs-row {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr);
+  gap: 12px 16px;
+  align-items: start;
+}
+.drama-gs-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--semi-color-text-0);
+  line-height: 1.4;
+}
+.drama-gs-tip {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--semi-color-text-2);
+  line-height: 1.45;
+}
+.drama-gs-control {
+  min-width: 0;
+}
+.drama-gs-inline {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.drama-gs-jump {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 2px;
+}
+@media (max-width: 640px) {
+  .drama-gs-row {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .drama-gs-label { padding-top: 0; }
+}
+
+/* 并入设置的整页嵌入区 */
+.drama-gs-embed {
+  max-height: min(72vh, 680px);
+  overflow: auto;
+  padding: 4px 2px 12px;
+}
+/* 剧本与设定：顶栏与人设分区滚动。
+   皮肤里 --semi-color-primary-light-default 是 rgba(..., 0.12)，
+   若单独作为 sticky 顶栏背景，滚动中的人设/定妆提示词会透上来形成重影。 */
+.drama-gs-embed--script {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.drama-gs-embed--script .drama-script-setup {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+}
+.drama-assets-dingzhuang-bar {
+  flex: 0 0 auto;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  isolation: isolate;
+  background-color: var(--semi-color-bg-0);
+  background-image: linear-gradient(
+    var(--semi-color-primary-light-default),
+    var(--semi-color-primary-light-default)
+  );
+}
+.drama-script-setup--assets .drama-script-setup-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  position: relative;
+  z-index: 0;
+}
+.drama-gs-embed-loading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 24px 8px;
+  color: var(--semi-color-text-2);
+}
+.drama-gs-modal .semi-modal-content {
+  max-width: calc(100vw - 32px);
+}
+
+
+/* ══ 视频创作落地页（创客式双卡）═══════════════════════════════ */
+.drama-vcreate {
+  max-width: 960px;
+  margin: 8px auto 24px;
+  padding: 0 8px 24px;
+}
+.drama-vcreate-tabs {
+  display: flex;
+  gap: 28px;
+  border-bottom: 1px solid var(--semi-color-border);
+  margin-bottom: 28px;
+  padding: 0 4px;
+}
+.drama-vcreate-tab {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 10px 2px 12px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--semi-color-text-2);
+  cursor: default;
+  position: relative;
+}
+.drama-vcreate-tab.is-active {
+  color: var(--semi-color-text-0);
+}
+.drama-vcreate-tab.is-active::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: #5b9cff;
+}
+.drama-vcreate-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 28px;
+  align-items: stretch;
+}
+.drama-vcreate-card {
+  appearance: none;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  border-radius: 18px;
+  overflow: hidden;
+  padding: 0;
+  cursor: pointer;
+  background: #fff;
+  color: #1a1a1a;
+  text-align: left;
+  box-shadow: 0 10px 28px rgba(40, 60, 120, 0.08);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  display: flex;
+  flex-direction: column;
+  min-height: 320px;
+}
+.drama-vcreate-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 16px 36px rgba(40, 60, 120, 0.14);
+}
+.drama-vcreate-card:focus-visible {
+  outline: 2px solid var(--semi-color-primary);
+  outline-offset: 2px;
+}
+.drama-vcreate-card-art {
+  flex: 1 1 auto;
+  min-height: 200px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+.drama-vcreate-card-art-label {
+  position: absolute;
+  left: 18px;
+  bottom: 14px;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+.drama-vcreate-card--original .drama-vcreate-card-art {
+  background: linear-gradient(165deg, #3b82f6 0%, #60a5fa 48%, #93c5fd 100%);
+}
+.drama-vcreate-card--remix .drama-vcreate-card-art {
+  background: linear-gradient(165deg, #a855f7 0%, #d946ef 45%, #f472b6 100%);
+}
+.drama-vcreate-card--resume .drama-vcreate-card-art {
+  background: linear-gradient(165deg, #0f766e 0%, #14b8a6 48%, #5eead4 100%);
+}
+/* 继续创作主卡：通栏 + 横向布局，艺术区放项目真实缩略图 */
+.drama-vcreate-card--featured {
+  grid-column: 1 / -1;
+  min-height: 0;
+  flex-direction: row;
+}
+.drama-vcreate-card--featured .drama-vcreate-card-art {
+  flex: 0 0 58%;
+  min-height: 190px;
+  padding: 18px 22px;
+  justify-content: flex-start;
+}
+.drama-vcreate-card--featured .drama-vcreate-card-body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  padding: 22px 26px;
+}
+.drama-vcreate-card--featured .drama-vcreate-card-art-label {
+  top: 16px;
+  left: 22px;
+  bottom: auto;
+  z-index: 2;
+}
+.drama-vcreate-thumbs {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+  margin-top: 26px;
+  flex-wrap: wrap;
+}
+.drama-vcreate-thumb {
+  width: 86px;
+  height: 122px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 8px 18px rgba(6, 55, 50, 0.28);
+  background: rgba(255, 255, 255, 0.35);
+}
+.drama-vcreate-card-art-badge {
+  position: absolute;
+  right: 18px;
+  top: 14px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  color: #0f766e;
+  font-size: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-left: 3px;
+  box-shadow: 0 6px 14px rgba(6, 55, 50, 0.3);
+}
+.drama-vcreate-card-actions {
+  display: flex;
+  gap: 8px;
+}
+.drama-vcreate-svg {
+  width: 118px;
+  height: 118px;
+  filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.12));
+}
+.drama-vcreate-card-body {
+  background: #fff;
+  padding: 22px 22px 26px;
+  /* Force dark text on white footer — do not inherit dark-theme light tokens */
+  color: #1a1a1a;
+}
+.drama-vcreate-card-title {
+  font-size: 20px;
+  font-weight: 700;
+  color: #1a1a1a !important;
+  margin-bottom: 8px;
+}
+.drama-vcreate-card-sub {
+  font-size: 13.5px;
+  color: #666666 !important;
+  line-height: 1.5;
+}
+
+.drama-stub-page {
+  display: flex;
+  justify-content: center;
+  padding: 28px 12px 40px;
+}
+.drama-stub-card {
+  max-width: 520px;
+  width: 100%;
+  padding: 28px 28px 32px;
+  border-radius: 14px;
+  background: var(--semi-color-bg-0);
+  border: 1px solid var(--semi-color-border);
+  box-shadow: 0 8px 24px rgba(40, 60, 120, 0.06);
+}
+.drama-stub-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 14px;
+  color: #fff;
+  background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+}
+
+@media (max-width: 900px) {
+  .drama-vcreate-cards { grid-template-columns: 1fr; }
+  .drama-vcreate-card { min-height: 280px; }
+}
+
+
+/* ══ 开始原创弹窗 ═══════════════════════════════════════════════ */
+/* body 限高滚动；footer 粘底，长表单也不会裁掉「立即创建」 */
+.drama-orig-modal .semi-modal-content {
+  display: flex;
+  flex-direction: column;
+  max-height: min(85vh, 820px);
+  overflow: hidden;
+}
+.drama-orig-modal .semi-modal-body {
+  padding-top: 8px;
+  padding-bottom: 0;
+  max-height: none;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.drama-orig {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  max-height: min(78vh, 760px);
+}
+.drama-orig-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-right: 2px;
+  padding-bottom: 8px;
+}
+.drama-orig-drop {
+  border: 1.5px dashed var(--semi-color-border);
+  border-radius: 8px;
+  padding: 28px 18px;
+  text-align: center;
+  cursor: pointer;
+  background: var(--semi-color-bg-1);
+  transition: border-color .15s ease, background .15s ease;
+}
+.drama-orig-drop:hover,
+.drama-orig-drop.is-hot {
+  border-color: var(--semi-color-primary);
+  background: var(--semi-color-primary-light-default);
+}
+.drama-orig-drop-hint {
+  color: var(--semi-color-text-2);
+  font-size: 13px;
+  line-height: 1.7;
+}
+.drama-orig-drop-hint b { color: var(--semi-color-primary); font-weight: 600; }
+.drama-orig-drop-link {
+  margin-top: 10px;
+  color: var(--semi-color-primary);
+  font-weight: 600;
+  font-size: 14px;
+}
+.drama-orig-files { display: block; margin-top: 10px; word-break: break-all; }
+.drama-orig-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.drama-orig-label {
+  color: var(--semi-color-text-2);
+  font-size: 13px;
+  flex: 0 0 auto;
+  min-width: 72px;
+}
+.drama-orig-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.drama-orig-toggle > span {
+  font-size: 13px;
+  color: var(--semi-color-text-2);
+}
+.drama-orig-toggle > span.is-on {
+  color: var(--semi-color-primary);
+  font-weight: 600;
+}
+.drama-orig-field { display: flex; flex-direction: column; gap: 6px; }
+.drama-orig-path { display: flex; gap: 8px; align-items: center; }
+.drama-orig-footer {
+  flex: 0 0 auto;
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 0;
+  padding: 12px 8px 10px;
+  background: var(--semi-color-bg-2);
+  border-top: 1px solid var(--semi-color-border);
+  box-shadow: 0 -8px 16px -10px rgba(0, 0, 0, 0.35);
+}
+.drama-orig-create { min-width: 180px; }
+
+/* ══ 分镜工作台顶栏 / 表头 / 底栏 ════════════════════════════════ */
+.drama-sb-top {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--semi-color-bg-0);
+  border: 1px solid var(--semi-color-border);
+  flex: 0 0 auto;
+}
+.drama-sb-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.drama-sb-ep-title { font-size: 15px; margin-right: 4px; }
+.drama-sb-stat {
+  font-size: 12.5px;
+  color: var(--semi-color-text-2);
+  font-variant-numeric: tabular-nums;
+}
+.drama-sb-engine {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.drama-sb-jy-export {
+  background: #22a06b !important;
+  border-color: #1b8f5e !important;
+  color: #fff !important;
+  opacity: 0.92;
+  cursor: pointer;
+}
+.drama-sb-jy-export:hover {
+  opacity: 1;
+  filter: brightness(1.05);
+}
+.drama-sb-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 6px;
+  border-top: 1px dashed var(--semi-color-border);
+  margin-top: 4px;
+}
+.drama-sb-tools-wrap { display: flex; flex-direction: column; gap: 4px; }
+.drama-sb-tools-toggle {
+  align-self: flex-start;
+  color: var(--semi-color-text-2) !important;
+  font-size: 12px !important;
+  padding: 0 2px !important;
+  height: 22px !important;
+}
+.drama-sb-tools-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--semi-color-border);
+  display: inline-block;
+}
+.drama-sb-extra-panels {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* 创客工作台：跟随全局皮肤 token（禁止硬浅底），层次靠 bg/fill/border */
+.drama-sb--workbench {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+  padding: 8px 10px 10px;
+  border-radius: 8px;
+  background: var(--semi-color-bg-1);
+  color: var(--semi-color-text-0);
+  border: 1px solid var(--semi-color-border);
+  box-sizing: border-box;
+}
+.drama-sb--workbench .drama-sb-top,
+.drama-sb--workbench .drama-sb-batch {
+  background: var(--semi-color-bg-0);
+  border-color: var(--semi-color-border);
+}
+.drama-sb--workbench .drama-sb-paramstrip,
+.drama-sb--workbench .drama-sb-colhead {
+  background: var(--semi-color-fill-0);
+  border-color: var(--semi-color-border);
+  color: var(--semi-color-text-2);
+}
+.drama-sb--workbench .drama-sb-ep-title { color: var(--semi-color-text-0); }
+.drama-sb--workbench .drama-sb-stat { color: var(--semi-color-text-2); }
+.drama-sb--workbench .drama-shotcard--row {
+  background: var(--semi-color-bg-0);
+  border: 1px solid var(--semi-color-border);
+  border-radius: 6px;
+  overflow: visible; /* was hidden — clipped min-width rowbody, killed H-scroll */
+}
+.drama-sb--workbench .drama-sc-ord,
+.drama-sb--workbench .drama-sc-rowhead {
+  background: var(--semi-color-fill-0);
+  border-color: var(--semi-color-border);
+}
+.drama-sb--workbench .drama-sc-style-body,
+.drama-sb--workbench .drama-sc-dropzone,
+.drama-sb--workbench .drama-sc-thumb-sm {
+  background: var(--semi-color-fill-0);
+  border-color: var(--semi-color-border);
+  color: var(--semi-color-text-2);
+}
+.drama-sb--workbench .drama-sc-col-ops {
+  background: var(--semi-color-primary-light-default);
+  border-color: var(--semi-color-primary-light-active);
+}
+.drama-sb--workbench .drama-empty {
+  background: var(--semi-color-bg-0);
+  border: 1px dashed var(--semi-color-border);
+  color: var(--semi-color-text-2);
+}
+.drama-sb-shotscroll {
+  flex: 1 1 auto;
+  min-height: 280px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 4px;
+}
+.drama-sb--workbench .drama-sb-colhead {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+}
+
+/* 创客参数条 */
+.drama-sb-paramstrip {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--semi-color-fill-0);
+  border: 1px solid var(--semi-color-border);
+}
+.drama-sb-paramstrip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  align-items: center;
+}
+.drama-sb-paramstrip-row--advanced {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--semi-color-border);
+}
+.drama-sb-param {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--semi-color-text-2);
+  white-space: nowrap;
+}
+.drama-sb-param > span:first-child {
+  min-width: 3em;
+}
+
+.drama-sb-colhead {
+  display: grid;
+  grid-template-columns: 48px minmax(150px, 1.15fr) minmax(100px, 0.8fr) minmax(170px, 1.25fr) minmax(168px, 1.05fr) minmax(88px, 0.65fr) minmax(88px, 0.65fr) minmax(96px, 0.7fr) 118px;
+  gap: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--semi-color-text-2);
+  background: var(--semi-color-fill-0);
+  border: 1px solid var(--semi-color-border);
+  border-radius: 6px;
+  align-items: end;
+}
+.drama-sb-colhead-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.2;
+}
+.drama-sb-colhead-sub {
+  font-size: 11px;
+  color: var(--semi-color-primary);
+  opacity: 0.85;
+  font-weight: 500;
+}
+.drama-sb-colhead-ord { text-align: center; }
+.drama-shotgrid--table {
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+.drama-shotgrid--table .drama-shotcard {
+  max-width: none;
+}
+
+/* ── 横向分镜行 ─────────────────────────────────────────────── */
+.drama-shotcard--row {
+  flex-direction: column;
+  padding: 0;
+}
+.drama-sc-rowhead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 10px;
+  border-bottom: 1px solid var(--semi-color-border);
+  background: var(--semi-color-bg-1);
+  min-height: 22px;
+}
+.drama-sc-rowhead.is-quiet {
+  max-height: 0;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  border-bottom: none;
+  opacity: 0;
+}
+.drama-sc-rowhead.is-busy {
+  max-height: 28px;
+  opacity: 1;
+}
+.drama-sc-prog-inline {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--semi-color-primary);
+  font-variant-numeric: tabular-nums;
+}
+.drama-sc-rowbody {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  min-width: 1280px;
+}
+.drama-sc-ord {
+  flex: 0 0 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 4px;
+  padding: 10px 4px;
+  border-right: 1px solid var(--semi-color-border);
+  background: var(--semi-color-bg-1);
+}
+.drama-sc-ord-more {
+  margin-top: 4px;
+  font-size: 12px;
+}
+.drama-sc-ord-more > summary {
+  list-style: none;
+  cursor: pointer;
+  text-align: center;
+  color: var(--semi-color-text-2);
+  user-select: none;
+}
+.drama-sc-ord-more > summary::-webkit-details-marker { display: none; }
+.drama-sc-ord-more-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 4px;
+}
+.drama-sc-ord .semi-button {
+  justify-content: center;
+  padding-left: 2px;
+  padding-right: 2px;
+  font-size: 11px;
+  min-width: 0;
+}
+.drama-sc-ord .drama-sc-no {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  margin: 2px 0;
+  border-radius: 4px;
+  background: var(--semi-color-primary);
+  color: #fff;
+  font-weight: 700;
+  cursor: grab;
+  user-select: none;
+}
+.drama-sc-ord .drama-sc-no:active { cursor: grabbing; }
+
+.drama-sc-rowgrid {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: minmax(150px, 1.15fr) minmax(100px, 0.8fr) minmax(170px, 1.25fr) minmax(168px, 1.05fr) minmax(88px, 0.65fr) minmax(88px, 0.65fr) minmax(96px, 0.7fr) 118px;
+  gap: 8px;
+  padding: 8px 10px;
+  align-items: stretch;
+  min-width: 0;
+}
+.drama-sc-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  min-height: 168px;
+}
+.drama-sc-col-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  margin-top: auto;
+}
+.drama-sc-col-dialogue .semi-input-textarea,
+.drama-sc-col-prompt .semi-input-textarea {
+  flex: 1 1 auto;
+}
+.drama-sc-style-body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-content: flex-start;
+  padding: 4px;
+  border: 1px dashed var(--semi-color-border);
+  border-radius: 4px;
+  min-height: 88px;
+  background: var(--semi-color-bg-0);
+}
+.drama-sc-style-body.is-disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.drama-sc-droppair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-height: 132px;
+}
+.drama-sc-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 124px;
+  aspect-ratio: 1 / 1;
+  padding: 8px;
+  border: 1.5px dashed var(--semi-color-border);
+  border-radius: 6px;
+  background: var(--semi-color-fill-0);
+  cursor: pointer;
+  text-align: center;
+  font-size: 11px;
+  color: var(--semi-color-text-2);
+  overflow: hidden;
+}
+.drama-sc-dropzone.is-needed {
+  border-color: var(--semi-color-warning);
+}
+.drama-sc-dropzone:hover {
+  border-color: var(--semi-color-primary);
+  color: var(--semi-color-primary);
+}
+.drama-sc-drop-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 2px;
+}
+.drama-sc-thumb-sm {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 120px;
+  background: var(--semi-color-fill-0);
+  border: 1px solid var(--semi-color-border);
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.drama-sc-thumb-sel { min-height: 132px; }
+.drama-sc-thumb-ver { min-height: 132px; }
+.drama-sc-col-sel,
+.drama-sc-col-ver {
+  min-height: 168px;
+}
+.drama-sc-thumb-sm img,
+.drama-sc-thumb-sm video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.drama-sc-col-fx {
+  min-height: 220px;
+  gap: 3px;
+}
+.drama-sc-col-fx label {
+  font-size: 11px;
+  color: var(--semi-color-text-2);
+  margin-top: 2px;
+}
+.drama-sc-col-fx label.is-muted {
+  color: var(--semi-color-text-3);
+}
+.drama-sc-col-ops {
+  gap: 6px;
+  align-items: stretch;
+  padding: 6px;
+  border-radius: 6px;
+  background: rgba(22, 93, 255, 0.07);
+  border: 1px solid rgba(22, 93, 255, 0.28);
+}
+.drama-sc-col-ops .drama-sc-ops-btn.semi-button,
+.drama-sc-col-ops .drama-sc-ops-btn {
+  height: 28px;
+  font-weight: 600;
+}
+.drama-sc-ops-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--semi-color-text-2);
+  margin-bottom: 2px;
+}
+.drama-sc-col-ops .drama-sc-ops-btn {
+  justify-content: center;
+}
+.drama-sc-ops-del {
+  margin-top: 2px;
+}
+.drama-sc-ops-stub {
+  opacity: 0.65;
+  border-style: dashed !important;
+}
+.drama-sc-more {
+  border-top: 1px solid var(--semi-color-border);
+  padding: 4px 10px 8px;
+  font-size: 12px;
+  color: var(--semi-color-text-2);
+}
+.drama-sc-more > summary {
+  cursor: pointer;
+  user-select: none;
+  padding: 2px 0;
+}
+.drama-sc-more-body {
+  padding-top: 8px;
+}
+.drama-sb-batch {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--semi-color-bg-0);
+  border: 1px solid var(--semi-color-border);
+  box-shadow: 0 -4px 16px rgba(0,0,0,0.06);
+}
+.drama-sb-batch-opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: center;
+}
+.drama-sb-locate {
+  display: inline-flex;
+  align-items: center;
+  font-size: 12.5px;
+  color: var(--semi-color-text-2);
+}
+.drama-shotgrid--table {
+  overflow-x: auto;
+}
+.drama-sb-colhead,
+.drama-sc-rowbody {
+  min-width: 1280px;
+}
+.drama-shotgrid--table.is-compact .drama-sc-col { min-height: 120px; }
+.drama-shotgrid--table.is-compact .drama-sc-dropzone { min-height: 72px; }
+.drama-sc-fx-tag {
+  display: inline-block;
+  align-self: flex-start;
+  font-size: 11px;
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: 3px;
+  color: #fff;
+  background: var(--semi-color-primary);
+  margin-bottom: 2px;
+}
+.drama-orig-gate-hint {
+  display: block;
+  text-align: center;
+  margin-bottom: 8px;
+  color: var(--semi-color-warning);
+}
+.drama-orig-footer {
+  /* sticky CTA — see block above; keep column layout for gate hint */
+  flex-direction: column;
+  align-items: center;
+}
+
+
+/* ══ 定妆/场景资产缩略图（剧本与设定）══════════════════════════ */
+.drama-asset-gallery {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+}
+.drama-asset-thumb {
+  width: 96px;
+  padding: 0;
+  border: 1px solid var(--semi-color-border);
+  border-radius: 8px;
+  background: var(--semi-color-bg-1);
+  cursor: zoom-in;
+  overflow: hidden;
+  text-align: center;
+  color: inherit;
+}
+.drama-asset-thumb:hover {
+  border-color: var(--semi-color-primary);
+}
+.drama-asset-thumb img {
+  display: block;
+  width: 96px;
+  height: 96px;
+  object-fit: cover;
+  background: var(--semi-color-fill-0);
+}
+.drama-asset-thumb span {
+  display: block;
+  padding: 4px 6px;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--semi-color-text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.drama-asset-gallery-empty {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--semi-color-text-3);
+}
+.drama-asset-thumb-missing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 96px;
+  height: 96px;
+  font-size: 11px;
+  color: var(--semi-color-text-3);
+  background: var(--semi-color-fill-0);
+}
+.drama-asset-lightbox-img {
+  display: inline-block;
+  max-width: 100%;
+  max-height: 70vh;
+  object-fit: contain;
+}
+.drama-script-replace-toggle {
+  margin-top: 8px;
+}
+
+/* END-ORIG-CREATE */
+
+/* ══ 无 ActionBar 页面（首页 / video-create / resources 等）20261104 ══ */
+.drama-shell--no-actionbar {
+  --drama-actionbar-h: 0px;
+}
+.drama-shell--no-actionbar .drama-actionbar {
+  display: none !important;
+}
+.drama-shell--no-actionbar .drama-content,
+.drama-shell--no-actionbar.drama-shell--lr .drama-content {
+  padding-bottom: 12px !important;
+}
+
+/* ══ 开始原创落地 · 创客式 chrome 20261104 ══════════════════════ */
+.drama-shell--sb-maker {
+  --drama-actionbar-h: 0px;
+}
+.drama-shell--sb-maker .drama-actionbar {
+  display: none !important;
+}
+.drama-shell--sb-maker .drama-content {
+  padding-bottom: 12px !important;
+}
+.drama-shell--sb-maker.drama-shell--lr .drama-content {
+  padding-bottom: 12px !important;
+}
+
+/* 参数条对比度：跟随皮肤 token，控件读 bg-0 / text-0 */
+.drama-sb--workbench .drama-sb-paramstrip {
+  background: var(--semi-color-fill-1);
+  border-color: var(--semi-color-border);
+}
+.drama-sb--workbench .drama-sb-param {
+  color: var(--semi-color-text-0);
+  font-weight: 600;
+}
+.drama-sb--workbench .drama-sb-param > span:first-child {
+  color: var(--semi-color-text-1);
+  min-width: 3.2em;
+}
+.drama-sb--workbench .drama-sb-param .semi-select,
+.drama-sb--workbench .drama-sb-param .semi-input,
+.drama-sb--workbench .drama-sb-param .semi-input-wrapper,
+.drama-sb--workbench .drama-sb-param .semi-input-number,
+.drama-sb--workbench .drama-sb-param .semi-input-number-input {
+  background: var(--semi-color-bg-0) !important;
+  border-color: var(--semi-color-border) !important;
+  color: var(--semi-color-text-0) !important;
+}
+.drama-sb--workbench .drama-sb-param .semi-select-selection-text,
+.drama-sb--workbench .drama-sb-param .semi-input {
+  color: var(--semi-color-text-0) !important;
+}
+
+/* 选中 / 第N张 / 转场 加宽，缓解 cramped */
+.drama-sb-colhead {
+  grid-template-columns: 48px minmax(150px, 1.15fr) minmax(100px, 0.8fr) minmax(170px, 1.25fr) minmax(168px, 1.05fr) minmax(118px, 0.8fr) minmax(118px, 0.8fr) minmax(132px, 0.9fr) 118px;
+}
+.drama-sc-rowgrid {
+  grid-template-columns: minmax(150px, 1.15fr) minmax(100px, 0.8fr) minmax(170px, 1.25fr) minmax(168px, 1.05fr) minmax(118px, 0.8fr) minmax(118px, 0.8fr) minmax(132px, 0.9fr) 118px;
+}
+.drama-sb-colhead,
+.drama-sc-rowbody {
+  min-width: 1360px;
+}
+.drama-sb--workbench .drama-sc-col-sel .drama-sc-thumb-sm,
+.drama-sb--workbench .drama-sc-col-ver .drama-sc-thumb-sm {
+  min-height: 140px;
+  border-color: var(--semi-color-border);
+  background: var(--semi-color-fill-0);
+}
+.drama-sb--workbench .drama-sc-col-fx {
+  gap: 4px;
+  padding-right: 2px;
+}
+.drama-sb--workbench .drama-sc-col-fx label {
+  color: var(--semi-color-text-2);
+  font-weight: 600;
+}
+.drama-sb--workbench .drama-sc-col-fx .semi-select {
+  background: var(--semi-color-bg-0);
+}
+
+.drama-sb--maker .drama-sb-shotscroll {
+  min-height: 360px;
+  flex: 1 1 auto;
+}
+
+/* 创客底栏：单行 一键批量任务 + 勾选 + 跳过 + 开始|电源 + 日志 + 定位 */
+.drama-sb--maker .drama-sb-batch--chuangke {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  padding: 8px 12px;
+  background: var(--semi-color-bg-1);
+  border: 1px solid var(--semi-color-border);
+  border-radius: 0;
+  box-shadow: none;
+}
+.drama-sb--maker .drama-sb-batch--chuangke .drama-sb-batch-label {
+  color: var(--semi-color-text-0);
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+.drama-sb--maker .drama-sb-batch--chuangke .drama-sb-batch-opts {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.drama-sb--maker .drama-sb-batch--chuangke .drama-sb-batch-skip {
+  flex: 0 0 auto;
+  background: var(--semi-color-bg-0);
+}
+.drama-sb--maker .drama-sb-batch-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+.drama-sb--maker .drama-sb-batch-start {
+  border-top-right-radius: 0 !important;
+  border-bottom-right-radius: 0 !important;
+}
+.drama-sb--maker .drama-sb-batch-power {
+  width: 32px;
+  height: 32px;
+  padding: 0 !important;
+  margin-left: -8px;
+  border: 1px solid var(--semi-color-primary) !important;
+  border-radius: 0 4px 4px 0 !important;
+  background: var(--semi-color-bg-0) !important;
+  color: var(--semi-color-primary) !important;
+}
+.drama-sb--maker .drama-sb-batch-log {
+  border: 1px solid var(--semi-color-success) !important;
+  color: var(--semi-color-success) !important;
+  background: var(--semi-color-bg-0) !important;
+}
+.drama-sb--maker .drama-sb-batch--chuangke .drama-sb-locate {
+  color: var(--semi-color-text-2);
+}
+
+
+/* END-ORIGINAL-LANDING */
+
+
+/* continue-20261104: 创客行密度 — 双参考 / 第N张列 / 右轨 */
+.drama-sb--workbench .drama-sc-rowhead.is-quiet { display: none; }
+.drama-sb--workbench .drama-sc-dropzone {
+  background: var(--semi-color-fill-0);
+  border-color: var(--semi-color-border);
+  color: var(--semi-color-text-2);
+}
+.drama-sb--workbench .drama-sc-dropzone .semi-icon,
+.drama-sb--workbench .drama-sc-dropzone svg {
+  font-size: 22px;
+  color: var(--semi-color-text-2);
+}
+.drama-sb--workbench .drama-sc-col-ops {
+  background: var(--semi-color-primary-light-default);
+  border-color: var(--semi-color-primary-light-active);
+}
+.drama-sb--workbench .drama-sc-col-ver .drama-sc-thumb-sm {
+  background: var(--semi-color-fill-0);
+}
+.drama-sb--workbench .drama-sb-colhead-sub { color: #1664ff; }
+.drama-sb--workbench .drama-sc-ord .drama-sc-no {
+  height: 36px;
+  font-size: 16px;
+}
+.drama-sc-col-fx {
+  min-height: 168px !important;
+  overflow: auto;
+  max-height: 240px;
+}
+
+/* ══ maker-pixel densify 20261104 ════════════════════════════════ */
+.drama-sb--maker.drama-sb--workbench {
+  padding: 6px 8px 8px;
+  width: 100%;
+  max-width: none;
+  border-radius: 0;
+  border-left: none;
+  border-right: none;
+}
+.drama-shell--sb-maker .drama-pagebody,
+.drama-shell--sb-maker .drama-pagebody--home {
+  padding: 0 !important;
+  max-width: none !important;
+}
+.drama-shell--sb-maker .drama-page-head {
+  display: none !important;
+}
+.drama-sb--maker .drama-sb-tools-wrap { display: none !important; }
+.drama-sb-exit {
+  margin-right: 4px;
+  font-weight: 700;
+}
+.drama-sb--workbench .drama-sb-paramstrip {
+  background: var(--semi-color-fill-1) !important;
+  border-color: var(--semi-color-border) !important;
+}
+.drama-sc-ord--dense {
+  flex: 0 0 52px !important;
+  gap: 2px !important;
+  padding: 6px 3px !important;
+}
+.drama-sc-ord--dense .semi-button {
+  height: 22px !important;
+  font-size: 11px !important;
+  padding: 0 2px !important;
+  line-height: 1.1 !important;
+}
+.drama-sc-ord--dense .drama-sc-no {
+  height: 28px !important;
+  font-size: 15px !important;
+  margin: 4px 0 !important;
+}
+.drama-sb-colhead {
+  grid-template-columns: 52px minmax(140px, 1.1fr) minmax(96px, 0.75fr) minmax(160px, 1.2fr) minmax(160px, 1fr) minmax(100px, 0.7fr) minmax(100px, 0.7fr) minmax(110px, 0.75fr) 44px 112px !important;
+}
+.drama-sc-rowgrid {
+  grid-template-columns: minmax(140px, 1.1fr) minmax(96px, 0.75fr) minmax(160px, 1.2fr) minmax(160px, 1fr) minmax(100px, 0.7fr) minmax(100px, 0.7fr) minmax(110px, 0.75fr) 44px 112px !important;
+}
+.drama-sb-colhead,
+.drama-sc-rowbody {
+  min-width: 1420px !important;
+}
+.drama-sc-col-move {
+  align-items: stretch;
+  gap: 4px !important;
+  min-height: 168px;
+  padding-top: 4px;
+}
+.drama-sc-col-move .semi-button {
+  justify-content: center;
+}
+.drama-sc-col-move label {
+  font-size: 11px;
+  color: var(--semi-color-text-2);
+  font-weight: 600;
+}
+.drama-sb--workbench .drama-sc-col-ops .drama-sc-ops-btn.semi-button,
+.drama-sb--workbench .drama-sc-col-ops .drama-sc-ops-btn {
+  height: 30px !important;
+  font-weight: 700 !important;
+  background: #1664ff !important;
+  border-color: #1664ff !important;
+  color: #fff !important;
+}
+.drama-sb--workbench .drama-sc-col-ops .drama-sc-ops-del.semi-button,
+.drama-sb--workbench .drama-sc-col-ops .drama-sc-ops-del {
+  background: #f53f3f !important;
+  border-color: #f53f3f !important;
+  color: #fff !important;
+}
+.drama-sb-colhead-fx {
+  font-size: 12px;
+  color: var(--semi-color-text-2);
+}
+.drama-sb--maker .drama-sb-jy-export.semi-button,
+.drama-sb--maker .drama-sb-jy-export {
+  background: #00b42a !important;
+  border-color: #00b42a !important;
+  color: #fff !important;
+  font-weight: 700;
+}
+/* END-maker-pixel */
+
+
+/* ══ batch-and-shots harden 20261104 ═══════════════════════════════
+   创客底栏必须始终可见：工作台限高 + shotscroll 内滚，批量条 flex-shrink:0。
+   避免「只看见 ShotCard 的 AI推理/预览/上传」被误认为旧底栏。 */
+.drama-shell--sb-maker .drama-content {
+  overflow: hidden !important;
+  display: flex !important;
+  flex-direction: column !important;
+  min-height: 0 !important;
+}
+.drama-shell--sb-maker .drama-pagebody,
+.drama-shell--sb-maker .drama-pagebody--home {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  overflow: hidden !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+.drama-shell--sb-maker .drama-pagebody--home > * {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  max-height: 100% !important;
+}
+.drama-sb--maker.drama-sb--workbench {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  overflow: hidden !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+.drama-sb--maker .drama-sb-shotscroll {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow: auto !important;
+}
+.drama-sb--maker .drama-sb-batch,
+.drama-sb--maker .drama-sb-batch--chuangke {
+  flex: 0 0 auto !important;
+  position: relative !important;
+  bottom: auto !important;
+  z-index: 40 !important;
+  display: flex !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  margin-top: auto !important;
+  background: var(--semi-color-bg-1) !important;
+  border-top: 1px solid var(--semi-color-border) !important;
+  box-shadow: 0 -2px 10px rgba(0,0,0,0.18) !important;
+}
+/* END-BATCH-AND-SHOTS-HARDEN */
+/* ══ BATCH-VISIBLE-CHECKBOX 20261104 ═══════════════════════════════
+   Maker batch bar follows app skin tokens (no forced light chrome).
+   Labels/checkboxes use --semi-color-text-0 for readable contrast.
+   Flex-widen opts so all 7 checkboxes render unclipped. */
+.drama-maker-batch,
+.drama-sb--maker .drama-sb-batch--chuangke[data-drama-maker-batch="1"] {
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 8px 10px !important;
+  overflow: visible !important;
+  min-height: 48px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+.drama-maker-batch .drama-sb-batch-label,
+.drama-sb--maker .drama-maker-batch .drama-sb-batch-label {
+  color: var(--semi-color-text-0) !important;
+  flex: 0 0 auto !important;
+}
+.drama-maker-batch .drama-sb-batch-opts,
+.drama-sb--maker .drama-maker-batch .drama-sb-batch-opts {
+  display: flex !important;
+  flex: 1 1 auto !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 8px 14px !important;
+  min-width: 280px !important;
+  max-width: none !important;
+  overflow: visible !important;
+}
+.drama-maker-batch .semi-checkbox,
+.drama-maker-batch .semi-checkbox .semi-checkbox-addon,
+.drama-maker-batch .semi-checkbox-addon,
+.drama-maker-batch .semi-checkbox span,
+.drama-maker-batch label.semi-checkbox,
+.drama-sb--maker .drama-maker-batch .semi-checkbox,
+.drama-sb--maker .drama-maker-batch .semi-checkbox-addon,
+.drama-sb--maker .drama-maker-batch .semi-checkbox span {
+  color: var(--semi-color-text-0) !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+  white-space: nowrap !important;
+}
+.drama-maker-batch .semi-checkbox {
+  display: inline-flex !important;
+  align-items: center !important;
+  flex: 0 0 auto !important;
+  margin-right: 0 !important;
+}
+.drama-maker-batch .drama-sb-batch-skip,
+.drama-maker-batch .drama-sb-batch-skip .semi-select-selection-text,
+.drama-maker-batch .drama-sb-batch-skip .semi-typography {
+  color: var(--semi-color-text-0) !important;
+}
+.drama-maker-batch .drama-sb-batch-actions {
+  flex: 0 0 auto !important;
+  margin-left: auto !important;
+}
+/* END-BATCH-VISIBLE-CHECKBOX */
+
+/* ══ colhead menus 20261104 ═══════════════════════════════════════ */
+.drama-sb-colhead-cell {
+  align-items: flex-start;
+}
+.drama-sb-colhead-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.drama-sb-colhead-dd.semi-button,
+.drama-sb-colhead-dd {
+  height: 22px !important;
+  min-height: 22px !important;
+  padding: 0 8px !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  line-height: 20px !important;
+  background: #1664ff !important;
+  border-color: #1664ff !important;
+  color: #fff !important;
+  border-radius: 4px !important;
+}
+.drama-sb-colhead-dd .semi-icon {
+  color: #fff !important;
+  font-size: 12px !important;
+}
+.drama-sb-colhead-clear.semi-button {
+  height: 22px !important;
+  padding: 0 6px !important;
+  font-size: 11px !important;
+  color: #1664ff !important;
+}
+.drama-sb-colhead-menu.semi-dropdown-menu {
+  min-width: 148px;
+  padding: 4px 0;
+}
+.drama-sb-colhead-menu .semi-dropdown-item {
+  font-size: 13px;
+  padding: 6px 12px;
+  color: var(--semi-color-text-1);
+}
+/* END-colhead-menus */
+
+/* ══ DROPDOWN-CONTRAST 20261104 / skin-global ═════════════════════
+   Maker 全镜操作 Dropdown.Menu：跟随皮肤 token，禁止硬白底/硬黑字。
+   Menus portal to body — className hook still required. */
+.drama-sb-colhead-menu.semi-dropdown-menu,
+.drama-sb-colhead-menu.semi-dropdown,
+body .drama-sb-colhead-menu.semi-dropdown-menu,
+.semi-portal .drama-sb-colhead-menu.semi-dropdown-menu,
+.semi-portal-inner .drama-sb-colhead-menu.semi-dropdown-menu {
+  background: var(--semi-color-bg-2) !important;
+  background-color: var(--semi-color-bg-2) !important;
+  color: var(--semi-color-text-0) !important;
+  border: 1px solid var(--semi-color-border) !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28) !important;
+}
+.drama-sb-colhead-menu .semi-dropdown-item,
+.drama-sb-colhead-menu.semi-dropdown-menu .semi-dropdown-item,
+.drama-sb-colhead-menu .semi-dropdown-item .semi-dropdown-item-content,
+.drama-sb-colhead-menu .semi-dropdown-item span {
+  color: var(--semi-color-text-0) !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  opacity: 1 !important;
+}
+.drama-sb-colhead-menu .semi-dropdown-item .semi-icon,
+.drama-sb-colhead-menu .semi-dropdown-item .semi-icon-default,
+.drama-sb-colhead-menu .semi-dropdown-item svg,
+.drama-sb-colhead-menu .semi-dropdown-item path {
+  color: var(--semi-color-text-0) !important;
+  fill: currentColor !important;
+}
+.drama-sb-colhead-menu .semi-dropdown-item:hover,
+.drama-sb-colhead-menu .semi-dropdown-item:hover .semi-dropdown-item-content,
+.drama-sb-colhead-menu .semi-dropdown-item-active,
+.drama-sb-colhead-menu .semi-dropdown-item:active {
+  background: var(--semi-color-fill-0) !important;
+  background-color: var(--semi-color-fill-0) !important;
+  color: var(--semi-color-text-0) !important;
+}
+.drama-sb-colhead-menu .semi-dropdown-item:hover .semi-icon,
+.drama-sb-colhead-menu .semi-dropdown-item-active .semi-icon {
+  color: var(--semi-color-text-0) !important;
+}
+/* END-DROPDOWN-CONTRAST */
+
+/* ══ FX-SELECTS 20261104 / skin-global ═════════════════════════════
+   Maker FX column: follow app skin tokens (no forced #fff / #1a1a1a).
+   Contrast via bg-0 + text-0 / text-2; placeholders stay readable. */
+.drama-sb--maker .drama-sc-col-fx label,
+.drama-sb--maker .drama-sc-col-fx label.is-muted,
+.drama-sb--workbench .drama-sc-col-fx label,
+.drama-sb--workbench .drama-sc-col-fx label.is-muted {
+  color: var(--semi-color-text-1) !important;
+  opacity: 1 !important;
+  font-weight: 600;
+}
+.drama-sb--maker .drama-sc-col-fx .semi-select,
+.drama-sb--maker .drama-sc-col-fx .semi-select-disabled,
+.drama-sb--maker .drama-sc-col-fx .semi-select .semi-select-selection,
+.drama-sb--maker .drama-sc-col-fx .semi-input-wrapper,
+.drama-sb--maker .drama-sc-col-fx .semi-input-number,
+.drama-sb--maker .drama-sc-col-fx .semi-input,
+.drama-sb--workbench .drama-sc-col-fx .semi-select,
+.drama-sb--workbench .drama-sc-col-fx .semi-select-disabled,
+.drama-sb--workbench .drama-sc-col-fx .semi-select .semi-select-selection,
+.drama-sb--workbench .drama-sc-col-fx .semi-input-wrapper,
+.drama-sb--workbench .drama-sc-col-fx .semi-input-number,
+.drama-sb--workbench .drama-sc-col-fx .semi-input {
+  background: var(--semi-color-bg-0) !important;
+  background-color: var(--semi-color-bg-0) !important;
+  border-color: var(--semi-color-border) !important;
+  color: var(--semi-color-text-0) !important;
+  opacity: 1 !important;
+  -webkit-text-fill-color: var(--semi-color-text-0) !important;
+}
+.drama-sb--maker .drama-sc-col-fx .semi-select-selection-text,
+.drama-sb--maker .drama-sc-col-fx .semi-select-selection-placeholder,
+.drama-sb--maker .drama-sc-col-fx .semi-select-disabled .semi-select-selection-text,
+.drama-sb--maker .drama-sc-col-fx .semi-select-disabled .semi-select-selection-placeholder,
+.drama-sb--maker .drama-sc-col-fx .semi-select .semi-select-selection-text,
+.drama-sb--maker .drama-sc-col-fx .semi-select .semi-select-selection-placeholder,
+.drama-sb--maker .drama-sc-col-fx .semi-typography,
+.drama-sb--maker .drama-sc-col-fx .semi-input,
+.drama-sb--maker .drama-sc-col-fx .semi-input::placeholder,
+.drama-sb--workbench .drama-sc-col-fx .semi-select-selection-text,
+.drama-sb--workbench .drama-sc-col-fx .semi-select-selection-placeholder,
+.drama-sb--workbench .drama-sc-col-fx .semi-select-disabled .semi-select-selection-text,
+.drama-sb--workbench .drama-sc-col-fx .semi-select-disabled .semi-select-selection-placeholder,
+.drama-sb--workbench .drama-sc-col-fx .semi-input,
+.drama-sb--workbench .drama-sc-col-fx .semi-input::placeholder {
+  color: var(--semi-color-text-0) !important;
+  opacity: 1 !important;
+  -webkit-text-fill-color: var(--semi-color-text-0) !important;
+}
+.drama-sb--maker .drama-sc-col-fx .semi-select .semi-icon,
+.drama-sb--maker .drama-sc-col-fx .semi-select-arrow,
+.drama-sb--maker .drama-sc-col-fx .semi-select-arrow .semi-icon,
+.drama-sb--maker .drama-sc-col-fx .semi-select-disabled .semi-select-arrow,
+.drama-sb--maker .drama-sc-col-fx .semi-select-disabled .semi-icon,
+.drama-sb--workbench .drama-sc-col-fx .semi-select .semi-icon,
+.drama-sb--workbench .drama-sc-col-fx .semi-select-arrow,
+.drama-sb--workbench .drama-sc-col-fx .semi-select-disabled .semi-icon {
+  color: var(--semi-color-text-2) !important;
+  opacity: 1 !important;
+  fill: currentColor !important;
+}
+/* END-FX-SELECTS */
+
+/* ══ FX-ENABLE 20261104 ═══════════════════════════════════════════
+   Enabled FX Selects: fix text clipping + double-arrow look.
+   Small Select was ~22px; CJK glyphs + arrow got clipped so the
+   chevron looked like a stacked double-headed arrow. */
+.drama-sb--maker .drama-sc-col-fx .semi-select,
+.drama-sb--maker .drama-sc-col-fx .semi-select .semi-select-selection,
+.drama-sb--workbench .drama-sc-col-fx .semi-select,
+.drama-sb--workbench .drama-sc-col-fx .semi-select .semi-select-selection {
+  height: 28px !important;
+  min-height: 28px !important;
+  max-height: 28px !important;
+  box-sizing: border-box !important;
+  overflow: hidden !important;
+}
+.drama-sb--maker .drama-sc-col-fx .semi-select .semi-select-selection,
+.drama-sb--workbench .drama-sc-col-fx .semi-select .semi-select-selection {
+  display: flex !important;
+  align-items: center !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+}
+.drama-sb--maker .drama-sc-col-fx .semi-select-selection-text,
+.drama-sb--maker .drama-sc-col-fx .semi-select-selection-placeholder,
+.drama-sb--workbench .drama-sc-col-fx .semi-select-selection-text,
+.drama-sb--workbench .drama-sc-col-fx .semi-select-selection-placeholder {
+  line-height: 26px !important;
+  height: 26px !important;
+  max-height: 26px !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+  display: block !important;
+}
+.drama-sb--maker .drama-sc-col-fx .semi-select-arrow,
+.drama-sb--workbench .drama-sc-col-fx .semi-select-arrow {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  height: 28px !important;
+  line-height: 28px !important;
+  margin-top: 0 !important;
+  transform: none !important;
+}
+.drama-sb--maker .drama-sc-col-fx .semi-select-arrow .semi-icon,
+.drama-sb--workbench .drama-sc-col-fx .semi-select-arrow .semi-icon {
+  font-size: 12px !important;
+  line-height: 1 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+}
+/* hide native / duplicate spin-looking affordances inside FX Select */
+.drama-sb--maker .drama-sc-col-fx .semi-select::-webkit-inner-spin-button,
+.drama-sb--maker .drama-sc-col-fx .semi-select::-webkit-outer-spin-button,
+.drama-sb--workbench .drama-sc-col-fx .semi-select::-webkit-inner-spin-button,
+.drama-sb--workbench .drama-sc-col-fx .semi-select::-webkit-outer-spin-button {
+  display: none !important;
+  -webkit-appearance: none !important;
+}
+.drama-sb--maker .drama-sc-col-fx .semi-select .semi-input-number-suffix,
+.drama-sb--maker .drama-sc-col-fx .semi-select .semi-input-number-prefix,
+.drama-sb--workbench .drama-sc-col-fx .semi-select .semi-input-number-suffix,
+.drama-sb--workbench .drama-sc-col-fx .semi-select .semi-input-number-prefix {
+  display: none !important;
+}
+/* END-FX-ENABLE */
+
+
+
+
+/* ══ SKIN-GLOBAL 20261104 ══════════════════════════════════════════
+   Maker / workbench must follow app skin (deep black when data-skin=dark).
+   No hard #fff / #dce3eb / #f5f6f8 chrome. Layout rules stay; colors = tokens. */
+html[data-skin='dark'] .drama-sb--maker.drama-sb--workbench,
+html[data-theme='dark'] .drama-sb--maker.drama-sb--workbench,
+html[theme-mode='dark'] .drama-sb--maker.drama-sb--workbench {
+  background: var(--semi-color-bg-1) !important;
+  color: var(--semi-color-text-0) !important;
+  border-color: var(--semi-color-border) !important;
+}
+html[data-skin='dark'] .drama-sb--workbench .drama-sb-paramstrip,
+html[data-theme='dark'] .drama-sb--workbench .drama-sb-paramstrip,
+html[theme-mode='dark'] .drama-sb--workbench .drama-sb-paramstrip {
+  background: var(--semi-color-fill-1) !important;
+  border-color: var(--semi-color-border) !important;
+  color: var(--semi-color-text-0) !important;
+}
+html[data-skin='dark'] .drama-sb--maker .drama-sb-batch,
+html[data-skin='dark'] .drama-sb--maker .drama-sb-batch--chuangke,
+html[data-theme='dark'] .drama-sb--maker .drama-sb-batch,
+html[data-theme='dark'] .drama-sb--maker .drama-sb-batch--chuangke,
+html[theme-mode='dark'] .drama-sb--maker .drama-sb-batch,
+html[theme-mode='dark'] .drama-sb--maker .drama-sb-batch--chuangke {
+  background: var(--semi-color-bg-1) !important;
+  border-color: var(--semi-color-border) !important;
+  color: var(--semi-color-text-0) !important;
+}
+html[data-skin='dark'] .drama-sb--workbench .drama-shotcard--row,
+html[data-theme='dark'] .drama-sb--workbench .drama-shotcard--row,
+html[theme-mode='dark'] .drama-sb--workbench .drama-shotcard--row {
+  background: var(--semi-color-bg-0) !important;
+  border-color: var(--semi-color-border) !important;
+  color: var(--semi-color-text-0) !important;
+}
+/* END-SKIN-GLOBAL */
+
+
+/* ══ SHOT-SCROLL-DROPDOWN 20261104 ═════════════════════════════════
+   1) 工作台分镜区：可见横向/纵向滚动条（overflow-x:auto；勿 clip 宽行）
+   2) ShotCard 行不再 overflow:hidden 裁切 min-width 行体
+   3) 风格角色 / 选取 / 音色 Select 保持可点 */
+.drama-shotcard.drama-shotcard--row {
+  overflow: visible !important;
+}
+.drama-sb-shotpane {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  min-width: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px;
+  overflow-x: auto !important;
+  overflow-y: auto !important;
+  scrollbar-gutter: stable;
+}
+.drama-sb--maker .drama-sb-shotpane {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow-x: auto !important;
+  overflow-y: auto !important;
+}
+.drama-sb-shotpane .drama-sb-colhead {
+  flex: 0 0 auto;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  min-width: 1420px !important;
+}
+.drama-sb-shotpane .drama-shotgrid--table,
+.drama-sb-shotpane .drama-sb-shotlist {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: visible !important;
+  min-width: 1420px !important;
+}
+.drama-sb-shotpane .drama-shotcard--row,
+.drama-sb-shotpane .drama-sc-rowbody {
+  min-width: 1420px !important;
+}
+/* 可见滚动条（左右进度条） */
+.drama-sb-shotpane::-webkit-scrollbar,
+.drama-sb--maker .drama-sb-shotpane::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+.drama-sb-shotpane::-webkit-scrollbar-thumb,
+.drama-sb--maker .drama-sb-shotpane::-webkit-scrollbar-thumb {
+  background: var(--semi-color-fill-2);
+  border-radius: 6px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+.drama-sb-shotpane::-webkit-scrollbar-track,
+.drama-sb--maker .drama-sb-shotpane::-webkit-scrollbar-track {
+  background: var(--semi-color-fill-0);
+}
+.drama-sb-shotpane {
+  scrollbar-width: thin;
+  scrollbar-color: var(--semi-color-fill-2) var(--semi-color-fill-0);
+}
+/* 兼容旧 shotscroll 类若仍出现 */
+.drama-sb--maker .drama-sb-shotscroll {
+  overflow: auto !important;
+}
+.drama-sc-toolbar {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  gap: 4px !important;
+  align-items: center !important;
+  width: 100%;
+  min-width: 0;
+}
+.drama-sc-toolbar .semi-select,
+.drama-sc-style-select,
+.drama-sc-pick-select,
+.drama-sc-voice-select {
+  min-width: 88px !important;
+  flex: 1 1 auto !important;
+}
+.drama-sc-toolbar .semi-select-selection-text,
+.drama-sc-toolbar .semi-select-selection-placeholder {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* END-SHOT-SCROLL-DROPDOWN */
+
+/* ══ VIEW-TOOLBAR 20261104 ════════════════════════════════════════ */
+.drama-sb-engine-name {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 4px;
+  border: 1px solid var(--semi-color-border);
+  background: var(--semi-color-fill-0);
+  color: var(--semi-color-text-1);
+  font-size: 12px;
+  line-height: 22px;
+  white-space: nowrap;
+  user-select: none;
+  cursor: default;
+}
+.drama-sb-view-btn.semi-button { min-width: 72px; }
+.drama-sb-view-menu.semi-dropdown-menu,
+body .drama-sb-view-menu.semi-dropdown-menu,
+.semi-portal .drama-sb-view-menu.semi-dropdown-menu {
+  min-width: 180px;
+  padding: 6px 0;
+  background: #fff !important;
+  color: #1a1a1a !important;
+  box-shadow: 0 6px 18px rgba(0,0,0,0.14);
+}
+.drama-sb-view-menu .semi-dropdown-item {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+  color: #1a1a1a !important;
+  padding: 6px 12px !important;
+}
+.drama-sb-view-menu .semi-dropdown-item .semi-icon,
+.drama-sb-view-menu .semi-dropdown-item svg {
+  color: #1a1a1a !important;
+  fill: currentColor;
+}
+.drama-sb-view-menu-label { margin-left: 2px; }
+.drama-sb-view-menu .semi-checkbox { margin-right: 0; }
+.drama-sc-toolbar {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 6px !important;
+  align-items: center !important;
+  width: 100%;
+  min-width: 0;
+}
+.drama-sc-toolbar .semi-button,
+.drama-sc-toolbar .semi-button-content {
+  flex: 0 0 auto !important;
+  white-space: nowrap !important;
+}
+.drama-sc-toolbar .semi-select,
+.drama-sc-style-select,
+.drama-sc-pick-select,
+.drama-sc-voice-select {
+  flex: 1 1 112px !important;
+  min-width: 112px !important;
+  max-width: 100%;
+}
+.drama-sc-toolbar .semi-select-selection-text,
+.drama-sc-toolbar .semi-select-selection-placeholder {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+.drama-sc-col-style { min-width: 130px !important; }
+.drama-sc-col-prompt { min-width: 150px !important; }
+.drama-sc-col-vprompt .semi-input-textarea { flex: 1 1 auto; }
+.drama-sc-endframe-zone {
+  min-height: 100px !important;
+  aspect-ratio: auto !important;
+}
+/* END-VIEW-TOOLBAR */
+
+
+
+/* ══ 文案创作 / 反推二创 UI ════════════════════════════════════ */
+.drama-reverse-drop { padding: 22px 16px; }
+.drama-reverse-drop-ico { margin-bottom: 6px; }
+.drama-reverse-inline {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  align-items: center;
+  gap: 10px;
+}
+.drama-reverse-inline .drama-orig-label { min-width: 0; }
+.drama-reverse-footer {
+  margin-top: 4px;
+  padding: 14px 0 4px;
+  background: var(--semi-color-fill-0);
+  border-radius: 0 0 8px 8px;
+}
+
+.drama-copy-landing {
+  display: flex;
+  justify-content: center;
+  padding: 36px 16px 48px;
+}
+.drama-copy-card {
+  appearance: none;
+  border: 1px solid rgba(0,0,0,0.06);
+  border-radius: 16px;
+  background: #fff;
+  width: 280px;
+  padding: 0 0 22px;
+  cursor: pointer;
+  text-align: center;
+  box-shadow: 0 10px 28px rgba(40,60,120,0.08);
+  transition: transform .15s ease, box-shadow .15s ease;
+  color: #1a1a1a;
+}
+.drama-copy-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 16px 36px rgba(40,60,120,0.14);
+}
+.drama-copy-card-art {
+  height: 168px;
+  margin: 0 0 18px;
+  border-radius: 16px 16px 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  background: linear-gradient(165deg, #0d9488 0%, #14b8a6 45%, #5eead4 100%);
+}
+.drama-copy-card-title {
+  font-size: 20px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.drama-copy-card-sub {
+  font-size: 13.5px;
+  color: #666;
+}
+
+.drama-copy-editor {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 64px);
+  min-height: 520px;
+  margin: -8px -12px 0;
+  background: var(--semi-color-bg-1);
+}
+.drama-copy-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  background: var(--semi-color-bg-0);
+  border-bottom: 1px solid var(--semi-color-border);
+}
+.drama-copy-toolbar-left,
+.drama-copy-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.drama-copy-exit { background: #f472b6 !important; border-color: #f472b6 !important; }
+.drama-copy-title-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--semi-color-text-0);
+}
+.drama-copy-tb-label {
+  font-size: 12px;
+  color: var(--semi-color-text-2);
+  margin-left: 4px;
+}
+
+.drama-copy-body {
+  flex: 1;
+  display: grid;
+  gap: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.drama-copy-body--novel {
+  grid-template-columns: 56px minmax(200px, 0.9fr) minmax(240px, 1.1fr) minmax(240px, 1.1fr);
+}
+.drama-copy-body--hook {
+  grid-template-columns: 56px minmax(240px, 1.1fr) minmax(240px, 1.1fr) minmax(220px, 0.95fr);
+}
+
+.drama-copy-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 6px;
+  background: var(--semi-color-bg-0);
+  border-right: 1px solid var(--semi-color-border);
+}
+.drama-copy-rail button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  border-radius: 10px;
+  padding: 10px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--semi-color-text-2);
+  cursor: pointer;
+  line-height: 1.2;
+}
+.drama-copy-rail button.is-active {
+  background: var(--semi-color-primary-light-default);
+  color: var(--semi-color-primary);
+  font-weight: 600;
+}
+
+.drama-copy-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--semi-color-bg-0);
+  border-right: 1px solid var(--semi-color-border);
+}
+.drama-copy-panel:last-child { border-right: 0; }
+.drama-copy-panel-hd {
+  padding: 10px 12px;
+  font-weight: 600;
+  font-size: 14px;
+  border-bottom: 1px solid var(--semi-color-border);
+  flex: 0 0 auto;
+}
+.drama-copy-panel-hd span {
+  margin-left: 6px;
+  font-weight: 400;
+  color: var(--semi-color-text-2);
+  font-size: 12px;
+}
+.drama-copy-textarea {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+.drama-copy-textarea .semi-input-textarea {
+  height: 100% !important;
+  min-height: 240px;
+  resize: none;
+}
+.drama-copy-panel-ft {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 12px;
+  border-top: 1px solid var(--semi-color-border);
+  background: var(--semi-color-fill-0);
+}
+
+.drama-copy-novel-search {
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px;
+}
+.drama-copy-novel-hits,
+.drama-copy-hook-list {
+  flex: 1;
+  overflow: auto;
+  padding: 8px 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.drama-copy-hit {
+  appearance: none;
+  text-align: left;
+  border: 1px solid var(--semi-color-border);
+  background: var(--semi-color-bg-1);
+  border-radius: 8px;
+  padding: 10px 12px;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--semi-color-text-0);
+}
+.drama-copy-hit:hover {
+  border-color: var(--semi-color-primary);
+  background: var(--semi-color-primary-light-default);
+}
+.drama-copy-hook-bar {
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 1100px) {
+  .drama-copy-body--novel,
+  .drama-copy-body--hook {
+    grid-template-columns: 56px 1fr;
+    grid-auto-rows: minmax(180px, auto);
+    overflow: auto;
+  }
+  .drama-copy-panel { border-right: 0; border-bottom: 1px solid var(--semi-color-border); }
+}
+
+/* ══ 封面制作（创客式本地工场） ════════════════════════════════ */
+/* 右侧：主图设置 + 标题设置 + 分集设置（内容/字体/大小/坐标/斜体/颜色/描边） */
+/* 轻密度浅色面板（对齐创客），可滚动；不做仙宫云 / 密钥 / 工作流 JSON */
+.drama-cover {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  margin: -4px -8px 0;
+  background: #f5f7fa;
+  color: #303133;
+  --cover-panel-bg: #ffffff;
+  --cover-panel-border: #e4e7ed;
+  --cover-muted: #909399;
+  --cover-text: #303133;
+  --cover-title: #1f2329;
+}
+.drama-cover-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 8px 16px 0;
+  border-bottom: 1px solid var(--cover-panel-border);
+  background: var(--cover-panel-bg);
+  flex: 0 0 auto;
+}
+.drama-cover-tab {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 8px 16px 10px;
+  font-size: 13px;
+  color: var(--cover-muted);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+.drama-cover-tab.is-active {
+  color: #409eff;
+  font-weight: 600;
+  border-bottom-color: #409eff;
+}
+.drama-cover-main {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 210px minmax(240px, 1fr) 320px;
+  gap: 0;
+  overflow: hidden;
+  background: #f5f7fa;
+}
+.drama-cover-frames {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--cover-panel-border);
+  background: var(--cover-panel-bg);
+}
+.drama-cover-frames-hd {
+  padding: 8px 10px 4px;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--cover-title);
+  flex: 0 0 auto;
+}
+.drama-cover-frames-grid {
+  flex: 1 1 auto;
+  overflow: auto;
+  padding: 4px 8px 10px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  align-content: start;
+}
+.drama-cover-frame {
+  appearance: none;
+  border: 1px solid var(--cover-panel-border);
+  border-radius: 8px;
+  background: #fafafa;
+  padding: 4px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  transition: border-color .12s ease, box-shadow .12s ease;
+}
+.drama-cover-frame img {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  object-fit: contain;
+  border-radius: 4px;
+  background: #1a1a1a;
+  pointer-events: none;
+}
+.drama-cover-frame span {
+  font-size: 11px;
+  color: var(--cover-muted);
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.drama-cover-frame.is-active {
+  border-color: #409eff;
+  box-shadow: 0 0 0 1px rgba(64, 158, 255, 0.35);
+}
+.drama-cover-frame.is-active span {
+  color: #409eff;
+  font-weight: 600;
+}
+
+.drama-cover-center {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 10px 12px 8px;
+  background: #eef1f6;
+}
+.drama-cover-preview-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.drama-cover-preview {
+  width: min(100%, 420px);
+  max-height: 100%;
+  background: #000;
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.12);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.drama-cover-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+}
+.drama-cover-uploads {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  padding-top: 8px;
+}
+.drama-cover-btn-frame {
+  background: #f97316 !important;
+  border-color: #f97316 !important;
+  min-width: 132px;
+}
+.drama-cover-btn-cover {
+  background: #22c55e !important;
+  border-color: #22c55e !important;
+  min-width: 132px;
+}
+
+.drama-cover-settings {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  border-left: 1px solid var(--cover-panel-border);
+  background: var(--cover-panel-bg);
+  padding: 0;
+}
+.drama-cover-settings-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 4px 10px 12px;
+  overscroll-behavior: contain;
+}
+.drama-cover-sect {
+  padding: 6px 0 8px;
+  border-bottom: 1px solid #ebeef5;
+}
+.drama-cover-sect:last-child { border-bottom: 0; }
+.drama-cover-sect-hd {
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--cover-title);
+  margin-bottom: 4px;
+}
+.drama-cover-field {
+  margin-bottom: 5px;
+}
+.drama-cover-field > label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--cover-muted);
+  margin-bottom: 1px;
+}
+.drama-cover-field > label em {
+  font-style: normal;
+  color: var(--cover-text);
+  font-variant-numeric: tabular-nums;
+}
+.drama-cover-scale-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+.drama-cover-scale-row .semi-slider {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+}
+.drama-cover-scale-row .semi-slider-wrapper {
+  display: block;
+  width: 100%;
+}
+.drama-cover-inline {
+  margin: 1px 0 5px;
+}
+.drama-cover-colors {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 4px;
+}
+.drama-cover-color {
+  width: 100%;
+  height: 26px;
+  border: 1px solid var(--cover-panel-border);
+  border-radius: 4px;
+  padding: 0;
+  background: #fff;
+  cursor: pointer;
+}
+.drama-cover-footer {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--cover-panel-border);
+  background: var(--cover-panel-bg);
+}
+.drama-cover-act { min-width: 110px; }
+.drama-cover-act--save {
+  background: #22c55e !important;
+  border-color: #22c55e !important;
+}
+.drama-cover-act--load {
+  background: #f97316 !important;
+  border-color: #f97316 !important;
+}
+.drama-cover-act--dl {
+  background: #3b82f6 !important;
+  border-color: #3b82f6 !important;
+  color: #fff !important;
+}
+.drama-cover-footer-hint {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--cover-muted);
+}
+.drama-cover .semi-slider,
+.drama-cover .semi-input,
+.drama-cover .semi-select,
+.drama-cover .semi-input-number {
+  font-size: 12px;
+}
+.drama-cover .semi-typography {
+  color: var(--cover-muted) !important;
+}
+/* COVER-CONTROLS 20261104
+   Cover panel is forced light (#fff) while app may be theme-mode=dark.
+   Semi tokens then make Input/Select text near-white and slider rail
+   (fill-0 = white@12%) invisible on the white panel. Force light-readable
+   controls + visible slider rail/track for 主图缩放 and title fields. */
+.drama-cover {
+  --semi-color-text-0: #303133;
+  --semi-color-text-1: #606266;
+  --semi-color-text-2: #909399;
+  --semi-color-text-3: #c0c4cc;
+  --semi-color-bg-0: #ffffff;
+  --semi-color-bg-1: #ffffff;
+  --semi-color-bg-2: #f5f7fa;
+  --semi-color-fill-0: #e4e7ed;
+  --semi-color-fill-1: #dcdfe6;
+  --semi-color-fill-2: #c0c4cc;
+  --semi-color-border: #dcdfe6;
+  --semi-color-white: #ffffff;
+  --semi-color-disabled-text: #c0c4cc;
+  --semi-color-disabled-bg: #f5f7fa;
+  --semi-color-disabled-fill: #f5f7fa;
+  --semi-color-disabled-border: #e4e7ed;
+  --semi-color-primary: #409eff;
+  --semi-color-primary-hover: #66b1ff;
+  --semi-color-primary-active: #3a8ee6;
+  --semi-color-focus-border: #409eff;
+}
+.drama-cover .semi-input-wrapper,
+.drama-cover .semi-input,
+.drama-cover .semi-input-number,
+.drama-cover .semi-input-number .semi-input-wrapper,
+.drama-cover .semi-select,
+.drama-cover .semi-select .semi-select-selection {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  border-color: #dcdfe6 !important;
+  color: #303133 !important;
+  opacity: 1 !important;
+  -webkit-text-fill-color: #303133 !important;
+  pointer-events: auto !important;
+}
+.drama-cover .semi-input::placeholder,
+.drama-cover .semi-select-selection-placeholder {
+  color: #a8abb2 !important;
+  -webkit-text-fill-color: #a8abb2 !important;
+  opacity: 1 !important;
+}
+.drama-cover .semi-select-selection-text,
+.drama-cover .semi-select .semi-select-selection-text,
+.drama-cover .semi-input-number-input {
+  color: #303133 !important;
+  -webkit-text-fill-color: #303133 !important;
+  opacity: 1 !important;
+}
+.drama-cover .semi-select-arrow,
+.drama-cover .semi-select-arrow .semi-icon,
+.drama-cover .semi-select .semi-icon {
+  color: #606266 !important;
+  opacity: 1 !important;
+  fill: currentColor !important;
+}
+.drama-cover .semi-slider {
+  width: 100%;
+}
+.drama-cover .semi-slider-wrapper {
+  display: block;
+  width: 100%;
+  height: 32px;
+}
+.drama-cover .semi-slider-rail {
+  background-color: #e4e7ed !important;
+  height: 4px !important;
+  opacity: 1 !important;
+}
+.drama-cover .semi-slider-track {
+  background: #409eff !important;
+  background-color: #409eff !important;
+  height: 4px !important;
+  opacity: 1 !important;
+}
+.drama-cover .semi-slider-handle {
+  background-color: #ffffff !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18), 0 0 1px rgba(0, 0, 0, 0.25) !important;
+  opacity: 1 !important;
+}
+.drama-cover .semi-slider-handle-dot {
+  background: #409eff !important;
+}
+.drama-cover .semi-button.semi-button-tertiary,
+.drama-cover .semi-button.semi-button-borderless {
+  color: #606266 !important;
+  opacity: 1 !important;
+}
+.drama-cover .semi-checkbox-addon {
+  color: #303133 !important;
+}
+@media (max-width: 1100px) {
+  .drama-cover-main {
+    grid-template-columns: 160px minmax(220px, 1fr) 240px;
+  }
+}
+@media (max-width: 860px) {
+  .drama-cover-main {
+    grid-template-columns: 1fr;
+    grid-template-rows: 160px minmax(220px, 1fr) minmax(200px, 40vh);
+    overflow: auto;
+  }
+  .drama-cover-frames,
+  .drama-cover-settings {
+    border: 0;
+    border-top: 1px solid var(--cover-panel-border);
+  }
+  .drama-cover-frames-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+/* ══ TOOLS-HD-SD 20261104 ════════════════════════════════════════ */
+.drama-sb-engine-select.semi-select,
+.drama-sb-engine .drama-sb-engine-select {
+  min-width: 132px;
+}
+.drama-sb-engine .semi-select {
+  background: var(--semi-color-fill-0);
+}
+.drama-sb-engine-name {
+  cursor: default;
+}
+
+.drama-batch-hd {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 4px 2px 18px;
+  min-height: 0;
+}
+.drama-batch-hd-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 168px;
+  border: 1.5px dashed var(--semi-color-border);
+  border-radius: 10px;
+  background: var(--semi-color-bg-1);
+  cursor: pointer;
+  transition: border-color .15s, background .15s;
+  padding: 24px 16px;
+  text-align: center;
+}
+.drama-batch-hd-drop.is-over,
+.drama-batch-hd-drop:hover {
+  border-color: var(--semi-color-primary);
+  background: var(--semi-color-primary-light-default, rgba(0,100,250,.04));
+}
+.drama-batch-hd-drop-title {
+  font-size: 14px;
+  color: var(--semi-color-text-0);
+  font-weight: 500;
+}
+.drama-batch-hd-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.drama-batch-hd-path {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 280px;
+  min-width: 220px;
+}
+.drama-batch-hd-label {
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--semi-color-text-1);
+}
+.drama-batch-hd-table {
+  border: 1px solid var(--semi-color-border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--semi-color-bg-1);
+  min-height: 220px;
+}
+.drama-batch-hd-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 48px 16px;
+  color: var(--semi-color-text-2);
+  font-size: 13px;
+}
+
+.drama-tool-section { display: flex; flex-direction: column; gap: 10px; }
+.drama-tool-section-hd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.drama-tool-section-hd h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--semi-color-primary);
+}
+.drama-tool-section-mark {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--semi-color-primary);
+  flex: 0 0 auto;
+}
+.drama-tool-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+}
+.drama-tool-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: 1px solid var(--semi-color-border);
+  border-radius: 8px;
+  padding: 14px 14px 12px;
+  background: var(--semi-color-bg-1);
+  min-height: 128px;
+}
+.drama-tool-card-title {
+  text-align: center;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--semi-color-text-0);
+}
+.drama-tool-card-desc {
+  flex: 1;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--semi-color-text-2);
+}
+.drama-tool-card-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+.drama-tool-card-cta.semi-button {
+  color: #22a06b !important;
+  border-color: #22a06b !important;
+  background: transparent !important;
+}
+.drama-tool-card-cta.semi-button:hover {
+  background: rgba(34,160,107,.08) !important;
+}
+/* END-TOOLS-HD-SD */
+
+/* 图生视频设置弹窗（分镜台「图生视频设置」） */
+.drama-i2v-settings-modal .semi-modal-body { padding-top: 8px; padding-bottom: 18px; }
+.drama-i2v-settings { display: flex; flex-direction: column; gap: 12px; }
+.drama-i2v-settings-row { display: flex; flex-direction: column; gap: 8px; }
+.drama-i2v-settings-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--semi-color-text-0);
+  line-height: 1.4;
+}
+
+/* === drama-resources curated LoRA extras === */
+.drama-resources-note {
+  margin-bottom: 14px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.7;
+  background: var(--semi-color-fill-0);
+  color: var(--semi-color-text-2);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 4px;
+}
+.drama-resources-preview {
+  width: 100%;
+  height: 120px;
+  border-radius: 6px;
+  overflow: hidden;
+  margin-bottom: 10px;
+  background: var(--semi-color-fill-1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.drama-resources-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.drama-resources-preview.is-placeholder {
+  color: var(--semi-color-text-3);
+}
+.drama-resources-empty {
+  padding: 8px 0 4px;
+}
+.drama-resources-skeleton {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+.drama-resources-card.is-skeleton {
+  pointer-events: none;
+  opacity: 0.55;
+  min-height: 160px;
+}
+.drama-resources-skel-line {
+  height: 10px;
+  border-radius: 4px;
+  background: var(--semi-color-fill-1);
+  margin-top: 8px;
+}
+.drama-resources-skel-line.w60 { width: 60%; }
+.drama-resources-skel-line.w80 { width: 80%; }
+.drama-resources-skel-line.w40 { width: 40%; }
+
+
+/* ══ WORKBENCH-PAGE-SCROLL 20261110 ════════════════════════════════
+   出图工作台单一主滚动：流水线 / 资产条 / 集名工具条 / 参数条 / 分镜表头
+   随右侧滚动条一起向上离开视野，避免顶栏钉死挤占分镜区。
+   取消 shotpane 内层纵向滚动与 colhead sticky，避免「全镜操作」叠在镜正文上。
+   横向滚动也放在同一主容器，进度条贴在可视区底部（批量条上方）。
+   底部「一键批量任务」仍留在滚动容器外，作为薄底栏，不占顶部视口。
+   未改出图 / 批准 / 通道业务逻辑。 */
+.drama-sb-pagescroll {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  min-width: 0 !important;
+  overflow-x: auto !important;
+  overflow-y: auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--semi-color-fill-2) var(--semi-color-fill-0);
+}
+.drama-sb-pagescroll::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+.drama-sb-pagescroll::-webkit-scrollbar-thumb {
+  background: var(--semi-color-fill-2);
+  border-radius: 6px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+.drama-sb-pagescroll::-webkit-scrollbar-track {
+  background: var(--semi-color-fill-0);
+}
+.drama-sb--workbench .drama-sb-top,
+.drama-sb--workbench .drama-sb-paramstrip,
+.drama-sb--maker .drama-sb-top,
+.drama-sb--maker .drama-sb-paramstrip {
+  position: static !important;
+  top: auto !important;
+  flex: 0 0 auto;
+}
+.drama-sb--workbench .drama-sb-colhead,
+.drama-sb-shotpane .drama-sb-colhead {
+  position: static !important;
+  top: auto !important;
+  z-index: 1;
+}
+.drama-sb-shotpane,
+.drama-sb--maker .drama-sb-shotpane {
+  flex: 0 0 auto !important;
+  min-height: 0 !important;
+  overflow-x: visible !important;
+  overflow-y: visible !important;
+}
+.drama-sb--maker .drama-sb-shotscroll {
+  flex: 0 0 auto !important;
+  overflow: visible !important;
+}
+/* END-WORKBENCH-PAGE-SCROLL */
