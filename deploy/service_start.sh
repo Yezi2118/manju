@@ -60,9 +60,10 @@ wait_http() {  # wait_http <名字> <url> <最长秒>
   log "$name 探活超时，日志尾部："; tail -20 "$LOGS/$name.log" || true; return 1
 }
 
-start_images() {  # 24G 卡：DiT+VAE 常驻、编码器逐层 offload（官方 4090 档）
+start_images() {  # 24G 卡：全驻留快档 + expandable_segments（大画布 i2i 激活峰值 ~8G，防碎片 OOM）
   [ -d "$QWEN_DIR" ] || { echo "缺 $QWEN_DIR，先跑 download_models.py --only images"; return 1; }
-  start_bg images "$VENV/images" images.log -- "$VENV/images/bin/sglang" serve \
+  start_bg images "$VENV/images" images.log -- env PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
+    "$VENV/images/bin/sglang" serve \
     --model-path "$QWEN_DIR" --host 127.0.0.1 --port 9101 --performance-mode speed
 }
 start_h3() {  # 单卡块级 offload 档（官方 recipe）；需 ffmpeg 与大内存，见 README

@@ -258,8 +258,17 @@ async def images_generate(request: Request):
     if isinstance(images, str):
         images = [images]
     if not images:
-        r = _client.post(f"{UP_IMAGES}/v1/images/generations", json=body,
-                         headers={"Authorization": request.headers.get("authorization", "")})
+        def _txt2img():
+            return _client.post(f"{UP_IMAGES}/v1/images/generations", json=body,
+                                headers={"Authorization": request.headers.get("authorization", "")})
+        try:
+            r = _txt2img()
+        except Exception:
+            r = None
+        if r is None or r.status_code >= 500:
+            # sglang broker 偶发退出（health 503）：重拉实例后重试一次，不丢请求
+            await asyncio.to_thread(_ensure_images)
+            r = _txt2img()
         if "json" not in r.headers.get("content-type", ""):
             return JSONResponse(content={"data": []}, status_code=r.status_code)
         out = r.json()
@@ -291,7 +300,15 @@ async def images_generate(request: Request):
             "response_format": (None, "b64_json")}
     if body.get("size"):
         form["size"] = (None, str(body["size"]))
-    r = _client.post(f"{UP_IMAGES}/v1/images/edits", data=form, files=files)
+    def _i2i():
+        return _client.post(f"{UP_IMAGES}/v1/images/edits", data=form, files=files)
+    try:
+        r = _i2i()
+    except Exception:
+        r = None
+    if r is None or r.status_code >= 500:
+        await asyncio.to_thread(_ensure_images)
+        r = _i2i()
     if r.status_code >= 400:
         raise HTTPException(status_code=r.status_code, detail=f"出图上游错误：{r.text[:400]}")
     return JSONResponse(content=r.json())
