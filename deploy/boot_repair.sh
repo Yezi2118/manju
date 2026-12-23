@@ -48,6 +48,16 @@ else
   log "heartbeat alive"
 fi
 
+# ⓪ 部署件自举：云机不固定，每次开机用账号级云存储里的最新部署件覆盖 /root/deploy
+#    （约定：本地改部署件 → 推 GitHub → 同步 /root/cloud/deploy-latest/；云存储随账号走，新盒开机即最新代码）
+if [ -d /root/cloud/deploy-latest ]; then
+  for f in /root/cloud/deploy-latest/*; do
+    [ -f "$f" ] || continue
+    cp -f "$f" /root/deploy/ 2>/dev/null || true
+  done
+  chmod +x /root/deploy/*.sh 2>/dev/null || true
+  log "deploy-latest synced from cloud storage"
+fi
 if [ -f /root/deploy/autostart.off ]; then
   log "autostart disabled by flag"
 else
