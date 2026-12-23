@@ -74,9 +74,12 @@ start_h3() {  # 单卡块级 offload 档（官方 recipe）；需 ffmpeg 与大�
     --enforce-eager --diffusion-attention-backend FLASH_ATTN
 }
 start_tts_custom() {
+  # 配额按卡容量自适应：48G 用 0.15（约8.6G），24G 用 0.28（约6.8G，KV 需 ≥0.44G）
+  _TOT=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits 2>/dev/null | head -1)
+  if [ "${_TOT:-0}" -lt 40000 ]; then _TQ=0.28; else _TQ=0.15; fi
   start_bg tts-custom "$VENV/omni" tts-custom.log -- "$VENV/omni/bin/vllm" serve \
     "$TTS_CUSTOM" --omni --host 127.0.0.1 --port 9103 --trust-remote-code \
-    --stage-overrides '{"0":{"enforce_eager":true,"gpu_memory_utilization":0.15},"1":{"enforce_eager":true,"gpu_memory_utilization":0.15}}'
+    --stage-overrides "{\"0\":{\"enforce_eager\":true,\"gpu_memory_utilization\":${_TQ}},\"1\":{\"enforce_eager\":true,\"gpu_memory_utilization\":${_TQ}}}"
 }
 
 start_tts() {
@@ -115,6 +118,17 @@ case "${1:-$TIER}" in
   h3)      start_h3 ;;
   tts)     start_tts ;;
   tts-custom) start_tts_custom ;;
+  auto)
+    # 按显卡容量自动选档：>=40G 用 all48，否则用 24g 档
+    _TOT=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits 2>/dev/null | head -1)
+    if [ "${_TOT:-0}" -ge 40000 ]; then
+      log "auto 档：检测到 ${_TOT}MiB，走 all48"
+      start_gateway; start_tts_custom; sleep 150; start_images
+    else
+      log "auto 档：检测到 ${_TOT}MiB，走 24g（网关+TTS 常驻，出图按需）"
+      start_gateway; start_tts_custom
+    fi
+    ;;
   music)   start_music ;;
   llm)     start_llm ;;
   gateway) start_gateway ;;

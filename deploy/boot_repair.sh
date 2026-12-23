@@ -64,9 +64,9 @@ else
     else
       MODELS_ROOT=/root/cloud/models \
       UPSTREAM_H3_MODE=comfy COMFY_URL=http://127.0.0.1:9106 \
-      H3_TURBO=1 H3_TURBO_LORA=minimax_h3_fl2v_turbo_4step_v1.0_768p_comfyui_bf16 H3_TURBO_STEPS=4 \
-      bash /root/deploy/service_start.sh all48 >>/root/deploy/logs/service_all48.log 2>&1
-      log "all48 dispatched (gateway+tts+images)"
+      H3_TURBO=1 H3_TURBO_LORA=minimax_h3_fl2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors H3_TURBO_STEPS=4 \
+      bash /root/deploy/service_start.sh "${DEPLOY_TIER:-auto}" >>/root/deploy/logs/service_all48.log 2>&1
+      log "services autostart dispatched (tier=${DEPLOY_TIER:-auto})"
     fi
   else
     log "gateway already up"

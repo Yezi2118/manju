@@ -25,10 +25,12 @@ from __future__ import annotations
 import base64
 import binascii
 import faulthandler
+import asyncio
 import json
 import os
 import re
 import signal
+import subprocess
 import threading
 import time
 import uuid
@@ -62,6 +64,95 @@ UP_TTS_CUSTOM = os.environ.get("UPSTREAM_TTS_CUSTOM", "http://127.0.0.1:9103").r
 UP_TTS_BASE = os.environ.get("UPSTREAM_TTS_BASE", "http://127.0.0.1:9105").rstrip("/")
 UP_MUSIC = os.environ.get("UPSTREAM_MUSIC", "http://127.0.0.1:9104").rstrip("/")
 UP_LLM = os.environ.get("UPSTREAM_LLM", "http://127.0.0.1:9107").rstrip("/")
+
+# ── GPU 显存自动调度（无人值守核心）──────────────────────────────
+# 出视频要独占 GPU（H3 ~24G），出图/配音/配乐按需让位；本模块按端口探测
+# 服务状态，用部署目录里的交接脚本（video_prep/image_prep/voice_prep）
+# 自动切换。GATEWAY_AUTOSWAP=0 可整体关闭。
+DEPLOY_DIR = Path(__file__).resolve().parent
+AUTOSWAP = os.environ.get("GATEWAY_AUTOSWAP", "1") != "0"
+_SWAP_LOCK = threading.Lock()
+_VIDEO_FLAG = {"active": False, "ts": 0.0}
+
+
+def _port_up(port: int) -> bool:
+    for path in ("/health", "/v1/models"):
+        try:
+            r = _client.get(f"http://127.0.0.1:{port}{path}", timeout=2)
+            if r.status_code < 500:
+                return True
+        except Exception:
+            continue
+    return False
+
+
+def _run_swap_script(name: str, timeout: int = 300) -> None:
+    script = DEPLOY_DIR / name
+    if not script.exists():
+        script = Path("/tmp") / name
+    if not script.exists():
+        return
+    try:
+        subprocess.run(["bash", str(script)], timeout=timeout,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    except Exception:
+        pass
+
+
+def _ensure_images() -> None:
+    """出图前：确保出图服务在线（image_prep 内部先拉配音占位，约 2-4 分钟冷启）。"""
+    if not AUTOSWAP or _port_up(9101):
+        return
+    with _SWAP_LOCK:
+        if _port_up(9101):
+            return
+        _run_swap_script("image_prep.sh", timeout=540)
+
+
+def _ensure_tts() -> None:
+    """配音前：先让 ComfyUI 释放缓存的视频模型，再拉起 TTS。"""
+    if not AUTOSWAP or _port_up(9103):
+        return
+    with _SWAP_LOCK:
+        if _port_up(9103):
+            return
+        _run_swap_script("voice_prep.sh", timeout=420)
+
+
+def _video_window() -> None:
+    """出视频前：独占 GPU（停出图+配音），并记录窗口供闲置回收。"""
+    if not AUTOSWAP:
+        return
+    with _SWAP_LOCK:
+        _run_swap_script("video_prep.sh")
+    _VIDEO_FLAG["active"] = True
+    _VIDEO_FLAG["ts"] = time.time()
+
+
+def _gpu_reaper() -> None:
+    """视频批次结束且闲置 10 分钟 → 自动恢复出图+配音常驻。"""
+    while True:
+        time.sleep(45)
+        try:
+            if not (AUTOSWAP and _VIDEO_FLAG["active"]):
+                continue
+            if time.time() - _VIDEO_FLAG["ts"] < 600:
+                continue
+            with _lock:
+                busy = any(t.get("status") in ("running", "pending") for t in _tasks.values())
+            if busy:
+                _VIDEO_FLAG["ts"] = time.time()
+                continue
+            with _SWAP_LOCK:
+                if _port_up(9101):
+                    _VIDEO_FLAG["active"] = False
+                    continue
+                _run_swap_script("image_prep.sh", timeout=540)
+                _VIDEO_FLAG["active"] = False
+        except Exception:
+            pass
+
+# ── 自动调度结束 ────────────────────────────────────────────────
 DATA = Path(os.environ.get("GATEWAY_DATA", str(Path(__file__).parent / "gateway_data")))
 OUT_DIR = DATA / "outputs"
 VOICE_DIR = DATA / "voices"
@@ -134,6 +225,7 @@ def _frames_for(duration_s: float) -> int:
 @app.post("/qwen/v1/images/generations")
 async def images_generate(request: Request):
     _auth(request)
+    await asyncio.to_thread(_ensure_images)
     try:
         body = await request.json()
     except Exception:
@@ -280,6 +372,7 @@ def _comfy_drive(task_id: str, prompt: str, body: dict, image_uri: str | None) -
 @app.post("/v2/video_generation")
 async def h3_create(request: Request):
     _auth(request)
+    await asyncio.to_thread(_video_window)
     try:
         body = await request.json()
     except Exception:
@@ -411,6 +504,7 @@ async def voice_clone(request: Request):
 @app.post("/v1/audio/speech")
 async def speech(request: Request):
     _auth(request)
+    await asyncio.to_thread(_ensure_tts)
     try:
         body = await request.json()
     except Exception:
@@ -498,6 +592,8 @@ async def healthz():
                           "tts_custom": probe(UP_TTS_CUSTOM), "tts_base": probe(UP_TTS_BASE),
                           "music": probe(UP_MUSIC)}}
 
+
+threading.Thread(target=_gpu_reaper, daemon=True).start()
 
 if __name__ == "__main__":
     import uvicorn
