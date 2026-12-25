@@ -38,6 +38,7 @@ import {
   pickStoryboardPromptFile,
 } from '../storyboardPromptIngest';
 import { PipelineStrip } from '../components/PipelineStrip';
+import { JobStageStrip } from '../components/JobStageStrip';
 import { useRunner } from '../hooks/useRunner';
 import { ShotCard } from '../components/ShotCard';
 import { NtsPanel } from '../components/NtsPanel';
@@ -1613,6 +1614,8 @@ export function StoryboardPage() {
       {/* ── 底部批量条：创客 chrome = 一键批量任务（硬保证展示，非 ShotCard AI推理/预览/上传）── */}
       {makerChrome ? (
         <div className="drama-sb-batch drama-sb-batch--chuangke drama-maker-batch" data-drama-maker-batch="1" role="region" aria-label="一键批量任务">
+          {/* ⭐ 项目进度：七段阶段条常驻（跑批时点亮当前阶段 + 镜级进度 + 预计剩余） */}
+          <JobStageStrip compact style={{ flexWrap: 'nowrap', overflow: 'hidden' }} />
           <Text strong size="small" className="drama-sb-batch-label">一键批量任务:</Text>
           <div className="drama-sb-batch-opts">
             {MAKER_BATCH_OPTS.map((o) => (
@@ -1700,6 +1703,8 @@ export function StoryboardPage() {
         </div>
       ) : (
         <div className="drama-sb-batch">
+        {/* ⭐ 项目进度：七段阶段条常驻（非创客 chrome 变体） */}
+        <JobStageStrip compact style={{ flexWrap: 'nowrap', overflow: 'hidden' }} />
         <Text strong size="small">一键批量任务</Text>
         <div className="drama-sb-batch-opts">
           {BATCH_OPTS.map((o) => (
