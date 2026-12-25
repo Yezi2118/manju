@@ -142,10 +142,13 @@ export function ActionBar() {
         ))}
       </div>
 
-      {/* 进度条（常驻，就在执行按钮旁边）：第一行=项目进度阶段条，第二行=原进度 */}
+      {/* ⭐ 项目进度阶段条：常驻显示（空闲时全灰，跑起来点亮）。
+          原来只在跑批时出现——用户空闲时根本找不到「项目进度」在哪。 */}
+      <JobStageStrip compact style={{ flex: '1 1 auto', minWidth: 0, order: -1 }} />
+
+      {/* 进度条（跑批/结束时显示：百分比行 + 明细行） */}
       {showProgress && (
         <div className="drama-ab-progress">
-          <JobStageStrip compact />
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Text size="small" style={{ whiteSpace: 'nowrap', flex: '0 0 auto' }}>
               {stageText(snap)}
