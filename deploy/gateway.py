@@ -714,23 +714,48 @@ async def files(name: str, request: Request):
 
 @app.get("/healthz")
 async def healthz():
-    def probe(url: str) -> str:
+    # 缓存版：绝不在事件循环里同步探测上游（6上游x2尝试x5s会把healthz卡死60s，
+    # 曾把整个网关卡死）。后台线程每15s刷新 _UPSTREAM_STATUS。
+    with _UPSTREAM_LOCK:
+        st = dict(_UPSTREAM_STATUS)
+    return {"ok": True, "tasks": len(_tasks), "voices": len(_voices()),
+            "upstreams": st}
+
+
+_UPSTREAM_STATUS = {"images": "init", "h3": "init", "llm": "init",
+                    "tts_custom": "init", "tts_base": "init", "music": "init"}
+_UPSTREAM_LOCK = threading.Lock()
+
+
+def _probe_upstream(url: str) -> str:
+    try:
+        r = _client.get(f"{url}/health", timeout=5)
+        return "ok" if r.status_code < 500 else f"http{r.status_code}"
+    except Exception:
         try:
-            r = _client.get(f"{url}/health", timeout=5)
+            r = _client.get(f"{url}/v1/models", timeout=5)
             return "ok" if r.status_code < 500 else f"http{r.status_code}"
         except Exception:
-            try:
-                r = _client.get(f"{url}/v1/models", timeout=5)
-                return "ok" if r.status_code < 500 else f"http{r.status_code}"
-            except Exception:
-                return "down"
-    return {"ok": True, "tasks": len(_tasks), "voices": len(_voices()),
-            "upstreams": {"images": probe(UP_IMAGES), "h3": probe(UP_H3),
-                          "llm": probe(UP_LLM),
-                          "tts_custom": probe(UP_TTS_CUSTOM), "tts_base": probe(UP_TTS_BASE),
-                          "music": probe(UP_MUSIC)}}
+            return "down"
 
 
+def _upstream_probe_loop() -> None:
+    while True:
+        try:
+            st = {"images": _probe_upstream(UP_IMAGES), "h3": _probe_upstream(UP_H3),
+                  "llm": _probe_upstream(UP_LLM),
+                  "tts_custom": _probe_upstream(UP_TTS_CUSTOM),
+                  "tts_base": _probe_upstream(UP_TTS_BASE),
+                  "music": _probe_upstream(UP_MUSIC)}
+            with _UPSTREAM_LOCK:
+                _UPSTREAM_STATUS.clear()
+                _UPSTREAM_STATUS.update(st)
+        except Exception:
+            pass
+        time.sleep(15)
+
+
+threading.Thread(target=_upstream_probe_loop, daemon=True).start()
 threading.Thread(target=_gpu_reaper, daemon=True).start()
 
 if __name__ == "__main__":

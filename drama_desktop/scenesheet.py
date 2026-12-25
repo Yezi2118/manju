@@ -68,12 +68,78 @@ SCENE_SUFFIX = (
     "establishing shot, EMPTY environment plate, absolutely NO people, NO human figures, "
     "NO faces, NO portraits, NO character close-up, environment and key props only, "
     "clear spatial layout and architecture, readable materials and surfaces, "
+    "accurate perspective, physically plausible room layout, furniture standing on the floor, "
+    "correct object scale, no overlapping or floating furniture, "
+    "high-key lighting, bright airy atmosphere, strong natural daylight, clean air, "
+    "no fog, no haze, no dust, "
     "defined time-of-day lighting and atmosphere, set dressing and hero props sharp, "
     "wide cinematic framing, detailed background, vertical composition"
 )
 
+#: 参考图布光锁 —— 参考图用途是「看清结构与材质」，不做夜色成片感（Qwen-Image 实测夜景描述会整体过暗）
+SCENE_REF_LIGHT_LOCK = (
+    "场景设定参考图用途：以白天柔和均匀光呈现整个空间，画面明亮通透、无大面积死黑，"
+    "建筑结构、材质纹理与陈设道具全部清晰可读；透视准确，家具均落地摆放，"
+    "桌椅床榻位置合理互不重叠，比例正确；即便场景设定为夜晚，参考图也不用成片暗调，"
+    "仅保留夜景元素细节；真实材质细节，干净构图，无镜头眩光，无雾气滤镜"
+)
 #: 空镜环境描述最低字数（去掉道具后缀后的核心描述）
 MIN_SCENE_DESC_CHARS = 48
+
+#: 暗调/情绪词 → 中性词（参考图要亮、要能看清结构；散文里的氛围词会压过布光锁）
+_SCENE_LIGHT_WORD_MAP = (
+    ("偏暗", "明亮可见"), ("昏暗", "明亮"), ("幽暗", "明亮"), ("漆黑", "明亮"),
+    ("深暗", "明亮"), ("死黑", "明亮"), ("灰暗", "明亮"), ("阴冷", "温暖"),
+    ("暗黄", "暖黄"), ("昏黄", "暖黄"), ("冷光", "柔光"), ("清冷", "明亮"),
+    ("微弱", "明显"), ("压抑不安", "安静"), ("压抑", "安静"), ("愁绪", "宁静"),
+)
+
+#: 氛围色调段标记 —— 参考图不吃情绪散文（那是给分镜视频的），整段剔除后由布光锁供光
+_MOOD_SEG_MARKS = ("整体以", "气息", "氛围", "基调", "清贫", "萧索", "破败")
+
+
+def _strip_mood_segment(desc):
+    """去掉场景描述末段的「氛围色调」散文（保留布局/材质/光照/陈设段与道具尾巴）。"""
+    s = str(desc or "")
+    core, sep, tail = s.partition("｜")
+    segs = [x for x in re.split(r"[；;]+", core) if x.strip()]
+    if len(segs) >= 4 and any(m in segs[-1] for m in _MOOD_SEG_MARKS):
+        segs = segs[:-1]
+    out = "；".join(segs)
+    return out + (sep + tail if sep else "")
+
+
+def brighten_ref_image(path, floor=85.0, target=100.0, min_gain=0.50, max_gain=0.88):
+    """参考图亮度兜底：均亮低于 floor 时按 gamma 曲线提亮到 target 附近（就地覆写）。
+
+    场景设定参考图的用途是「看清结构与材质」，不是成片调色；
+    出图模型给旧屋窄窗这类题材容易渲染成昏暗电影感，这里做确定性纠正。
+    """
+    try:
+        from PIL import Image, ImageStat, ImageEnhance
+        import math
+        import os as _os
+    except Exception:
+        return None
+    p = str(path or "")
+    if not p or not _os.path.isfile(p):
+        return None
+    im = Image.open(p).convert("RGB")
+    mean = ImageStat.Stat(im.convert("L")).mean[0]
+    if mean >= floor:
+        return {"mean": round(mean, 1), "changed": False}
+    g = math.log(max(target, 1.0) / 255.0) / math.log(max(mean, 1.0) / 255.0)
+    g = min(max(g, min_gain), max_gain)
+    lut = [min(255, int(round(255.0 * ((i / 255.0) ** g)))) for i in range(256)] * 3
+    im2 = im.point(lut)
+    m2 = ImageStat.Stat(im2.convert("L")).mean[0]
+    if m2 < floor:
+        im2 = ImageEnhance.Brightness(im2).enhance(
+            min(max(target / max(m2, 1.0), 1.0), 1.30))
+    im2.save(p)
+    m3 = ImageStat.Stat(Image.open(p).convert("L")).mean[0]
+    return {"mean_before": round(mean, 1), "mean_after": round(m3, 1), "gamma": round(g, 3),
+            "changed": True}
 
 #: 提取规格（喂 LLM system / 重试）
 EXTRACT_SCENE_SPEC = (
@@ -347,7 +413,7 @@ def sheet_prompt(scene, style="", hint="", suffix=SCENE_SUFFIX):
     extract-calib：desc 先 sanitize_env_desc；禁止人物/对白进入场景图提示词。
     """
     name = str((scene or {}).get("name") or "").strip()
-    desc = sanitize_env_desc((scene or {}).get("desc") or "")
+    desc = _strip_mood_segment(sanitize_env_desc((scene or {}).get("desc") or ""))
     bits = []
     if name and desc:
         bits.append("scene identity: %s — %s" % (name, desc))
@@ -364,7 +430,14 @@ def sheet_prompt(scene, style="", hint="", suffix=SCENE_SUFFIX):
         s = str(b or "").strip()
         if s:
             bits.append(s)
-    return ", ".join(bits)
+    _p = ", ".join(bits)
+    try:
+        for _w, _r in _SCENE_LIGHT_WORD_MAP:
+            _p = _p.replace(_w, _r)
+        _p = SCENE_REF_LIGHT_LOCK + ", " + _p
+    except Exception:
+        _p = ", ".join(bits)
+    return _p
 
 
 def sheet_rows(scenes, style="", hint="", suffix=SCENE_SUFFIX):

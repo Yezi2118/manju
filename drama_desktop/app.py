@@ -744,6 +744,9 @@ class App(object):
         self.last_vision_report = {}
         self.pipeline_state = "idle"
         self.pipeline_log = []
+        # 旁路任务登记（定妆照/场景图等同步接口，不走 pipeline 线程）——
+        # 供「正在运行的任务」可视化：顶栏 pill / 进度抽屉 / /api/job.snapshot
+        self.side_tasks = []
 
     # -- 设置 ----------------------------------------------------------
     def _load_settings(self):
@@ -3060,6 +3063,34 @@ class App(object):
                 return self.job_plan[0]
             return None
 
+    def _collapse_i2v_batch(self, plan, params):
+        """把 ≥2 个 (i2v, 镜号) 步骤折叠成一个 (i2v, "batch") —— 走 /v2/video_batch。
+
+        条件：视频通道 = minimax_h3 且配了本地/隧道端点，且未显式关闭
+        （settings.i2v_batch_enable=0 关闭）。折叠后 12 镜一次显存交接，
+        GPU 镜间零等待 —— 这是「一集 1 小时」目标的最大杠杆。
+        """
+        try:
+            if str((params or {}).get("i2v_batch_enable") or "1").strip().lower() in ("0", "false", "off", "no"):
+                return plan
+            if str((minimax_h3.cfg(params or {})).get("local_endpoint") or "").strip() == "":
+                return plan
+            idx = [i for i, (k, s) in enumerate(plan)
+                   if k == "i2v" and isinstance(s, int)]
+            if len(idx) < 2:
+                return plan
+            first, last = idx[0], idx[-1]
+            n = len(idx)
+            new_plan = list(plan[:first]) + [("i2v", "batch")] + list(plan[last + 1:])
+            with self.lock:
+                self.pipeline_log.append({
+                    "level": "info",
+                    "text": "i2v 批量折叠：%d 镜合并为一次云机批量任务（/v2/video_batch）" % n,
+                })
+            return new_plan
+        except Exception:
+            return plan
+
     def start_plan(self, plan, mode, params):
         """plan = [(stage_key, shot_index or None), ...]
 
@@ -3067,6 +3098,7 @@ class App(object):
            `busy()` 检查到 `start_plan` 之间隔着参数校验、门闸、网络请求，
            两个请求可以同时通过检查再各起一个线程。互斥的最终裁决在这里。
         """
+        plan = self._collapse_i2v_batch(plan, params)
         with self.lock:
             if self._active or (self.job is not None and
                                 self.job.snapshot()["state"] in
@@ -3975,6 +4007,23 @@ class App(object):
                 })
             return
         if stage.get("key") in ("i2v", "t2v") and _vch == "minimax_h3":
+            if shot == "batch":
+                # ⭐ 整批 i2v：/v2/video_batch 一次显存交接跑全部镜
+                self.job = None
+                out = _run_i2v_batch(self, params)
+                n_ok = len(out.get("items") or [])
+                n_err = len(out.get("errors") or [])
+                with self.lock:
+                    self.pipeline_log.append({
+                        "level": "ok" if out.get("ok") else "warn",
+                        "text": "i2v 批量完成：成功 %d 镜，失败 %d 镜%s"
+                                % (n_ok, n_err,
+                                   ("；跳过 %d 镜（无首帧）" % len(out.get("skipped") or [])) if out.get("skipped") else ""),
+                    })
+                if not out.get("ok") and n_ok == 0:
+                    raise WorkflowError("i2v 批量全部失败：%s"
+                                        % "；".join(str(e.get("error") or "")[:120] for e in (out.get("errors") or [])[:3]))
+                return
             if shot is None:
                 raise WorkflowError("MiniMax H3 图生视频需要指定镜号")
             if not minimax_h3.key_ready(params) and not minimax_h3.cfg(params).get("dry_run"):
@@ -4133,7 +4182,28 @@ class App(object):
         #    DramaVoiceAll 同一份「audio/镜NNN.wav」约定，命名与缓存指纹保持一致。
         if stage.get("key") == "voice" and str((params or {}).get("tts_channel") or "").strip().lower() == "qwen3":
             if shot is None:
-                raise WorkflowError("Qwen3-TTS 配音需要指定镜号")
+                # 批量配音：对所有带台词的镜逐个合成（原先直接报「需要指定镜号」，
+                # 用户单独点配音阶段就被挡住；这里补齐整集循环）
+                rows_all = storyboard.read_shots(self.csv_path(None)) or []
+                shots_all = []
+                for r_ in rows_all:
+                    try:
+                        n_ = int(str(r_.get("镜号") or "").strip())
+                    except Exception:
+                        continue
+                    if str(r_.get("台词") or "").strip():
+                        shots_all.append(n_)
+                if not shots_all:
+                    raise WorkflowError("没有带台词的镜可配音（先拆镜并填台词）")
+                for n_ in shots_all:
+                    path_ = _run_voice_qwen3(self, n_)
+                    with self.lock:
+                        self.pipeline_log.append({
+                            "level": "ok",
+                            "text": "第 %s 镜已 Qwen3-TTS 配音：%s"
+                                    % (n_, os.path.basename(path_)),
+                        })
+                return
             self.job = None
             path = _run_voice_qwen3(self, shot)
             with self.lock:
@@ -4371,6 +4441,35 @@ class App(object):
         """
         with self.lock:
             self.pipeline_log.append({"level": level, "text": str(text)})
+
+    # -- 旁路任务登记（side tasks）------------------------------------
+    def side_task_begin(self, name, detail=""):
+        """登记一个旁路任务（定妆照/场景图等同步长请求），返回任务句柄 dict。
+
+        与 pipeline（zone 线程）互补：pipeline_state 只覆盖 run/stage 流程，
+        定妆照、场景图这类「HTTP 请求内同步跑完」的任务原来完全不可见。
+        """
+        t = {"name": str(name or "任务"), "detail": str(detail or ""), "state": "running",
+             "t0": time.time(), "t1": None, "elapsed": None, "ok": None, "err": ""}
+        with self.lock:
+            self.side_tasks.append(t)
+            # 只留最近 12 条（运行中的永远保留）
+            run = [x for x in self.side_tasks if x.get("state") == "running"]
+            done = [x for x in self.side_tasks if x.get("state") != "running"][-12:]
+            self.side_tasks = run + done
+        return t
+
+    def side_task_end(self, t, ok=True, err=""):
+        """收尾一个旁路任务：写状态/耗时/错误，供 snapshot 展示最近结果。"""
+        try:
+            with self.lock:
+                t["state"] = "ok" if ok else "error"
+                t["ok"] = bool(ok)
+                t["err"] = str(err or "")[:300]
+                t["t1"] = time.time()
+                t["elapsed"] = round(max(0.0, t["t1"] - t["t0"]), 1)
+        except Exception:
+            pass
 
 
     def _local_episode_context(self, params):
@@ -4749,7 +4848,12 @@ class App(object):
                     if (STAGE_BY_KEY.get(k) or {}).get("loop"))),
                 "current_step": ({"stage": step[0],
                                   "stage_name": STAGE_BY_KEY[step[0]]["name"],
-                                  "shot": step[1]} if step else None),
+                                  "shot": step[1] if isinstance(step[1], int) else None} if step else None),
+                # 旁路任务（定妆照/场景图等同步请求）：运行中的 + 最近完成的
+                "side_tasks": [dict(x) for x in (
+                    [y for y in self.side_tasks if y.get("state") == "running"]
+                    + [y for y in self.side_tasks if y.get("state") != "running"][-6:]
+                )],
                 "job": job,
             }
 
@@ -5054,6 +5158,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(self.app.handle_ref_pick_clip(body))
             if p == "/api/refs/autobind":
                 return self._json(self.app.handle_refs_autobind(body))
+            if p == "/api/refs/rollback":
+                return self._json(self.app.handle_ref_rollback(body))
+            if p == "/api/refs/delete":
+                return self._json(self.app.handle_ref_delete(body))
             if p == "/api/run":
                 return self._json(self.app.handle_run(body))
             if p == "/api/stop":
@@ -6265,6 +6373,17 @@ def _run_zone2_qwen_image(self, shot):
     except Exception as e:
         raise WorkflowError("Qwen-Image 2.1 出图失败（第 %s 镜）：%s" % (shot, e))
     dst = _save_image_bytes(raw, os.path.join(shots_dir, "镜%03d" % int(shot)))
+    # 数据不出云机：网关响应带 gateway_file 句柄时写入 shots_meta，i2v 直接云端取图
+    _gw = str(getattr(qwen_image, "LAST_GATEWAY_FILE", "") or "").strip()
+    if _gw:
+        try:
+            _m = storyboard.read_meta(csvp) or {}
+            _slot = _m.setdefault(str(int(shot)), {})
+            if isinstance(_slot, dict) and _slot.get("gateway_file") != _gw:
+                _slot["gateway_file"] = _gw
+                storyboard.write_meta(csvp, _m)
+        except Exception:
+            pass
     return dst
 
 
@@ -6364,13 +6483,216 @@ def _run_i2v_minimax_h3(self, shot):
             "text": ("MiniMax H3 i2v model=%s duration=%s resolution=%s image=%s"
                      % (minimax_h3.cfg(params).get("model"), dur, resolution, os.path.basename(img))),
         })
+    _gw = ""
     try:
-        raw = minimax_h3.generate_i2v(
-            params, img, prompt=prompt, duration=dur, ratio="adaptive", resolution=resolution)
-    except Exception as e:
-        raise WorkflowError("MiniMax H3 生视频失败（第 %s 镜）：%s" % (shot, e))
+        _gw = str((slot or {}).get("gateway_file") or "").strip()
+    except Exception:
+        _gw = ""
+    if _gw:
+        with self.lock:
+            self.pipeline_log.append({"level": "info",
+                                      "text": "首帧走云端句柄 %s（免上行）" % _gw})
+    raw = None
+    _last_err = None
+    for _attempt in range(3):
+        try:
+            raw = minimax_h3.generate_i2v(
+                params, img, prompt=prompt, duration=dur, ratio="adaptive", resolution=resolution,
+                gateway_file=(_gw or None))
+            break
+        except Exception as _e:
+            _last_err = _e
+            with self.lock:
+                self.pipeline_log.append({"level": "warn",
+                                          "text": "第 %s 镜网络抖动，重试 %d/3：%s"
+                                                  % (shot, _attempt + 1, str(_e)[:90])})
+            time.sleep(6)
+    if raw is None:
+        raise WorkflowError("MiniMax H3 生视频失败（第 %s 镜）：%s" % (shot, _last_err))
     dst = _save_video_bytes(raw, os.path.join(clips_dir, "镜%03d" % int(shot)))
     return dst
+
+
+def _run_i2v_batch(self, params=None):
+    """整批 i2v：POST /v2/video_batch（一次显存交接跑全部镜），轮询取回落盘 clips/。
+
+    首帧优先云端句柄（meta.gateway_file，免上行）；无句柄但本机有分镜图 →
+    回填为 gw_<镜号>.png 再用（网关 /upload 仅收 gw_NNN.png 命名）。
+    镜单：job_params.only_shots 优先；否则全部「有图或句柄」的镜。
+    返回 {"ok", "items":[{shot,path}], "errors":[{shot,error}]}。
+    """
+    import urllib.parse
+    import urllib.request
+    params = dict(params or self.settings or {})
+    base = str(minimax_h3.cfg(params).get("local_endpoint") or "").strip().rstrip("/")
+    if not base:
+        raise WorkflowError(
+            "批量出视频需要本地/隧道视频端点（minimax_h3_local_endpoint，"
+            "如 http://127.0.0.1:9100）")
+    job_params = getattr(self, "job_params", {}) or {}
+    sel = str(job_params.get("only_shots") or "").strip()
+    want = None
+    if sel:
+        try:
+            want = [int(x) for x in sel.replace("，", ",").split(",") if x.strip()]
+        except ValueError:
+            want = None
+    csvp = self.csv_path(params)
+    ep = self.episode_dir(params)
+    clips_dir = os.path.join(ep, "clips")
+    shots_dir = os.path.join(ep, "shots")
+    try:
+        meta = storyboard.read_meta(csvp) or {}
+    except Exception:
+        meta = {}
+    try:
+        rows = {}
+        for r_ in (storyboard.read_shots(csvp) or []):
+            try:
+                rows[int(str(r_.get("镜号") or 0))] = r_
+            except Exception:
+                continue
+    except Exception:
+        rows = {}
+    os.makedirs(clips_dir, exist_ok=True)
+
+    def _img_of(shot):
+        for ext in (".png", ".jpg", ".jpeg", ".webp"):
+            cand = os.path.join(shots_dir, "镜%03d%s" % (int(shot), ext))
+            if os.path.isfile(cand):
+                return cand
+        return None
+
+    candidates = want or []
+    if not candidates:
+        for shot in sorted(rows):
+            slot0 = meta.get(str(shot)) or meta.get(int(shot)) or {}
+            if _img_of(shot) or str(slot0.get("gateway_file") or "").strip():
+                candidates.append(shot)
+    if not candidates:
+        raise WorkflowError(
+            "没有可批量出视频的镜（需每镜已出图或挂云端句柄）。→ 先跑逐镜出图。")
+
+    key = str(minimax_h3.cfg(params).get("api_key") or "local")
+    headers_auth = {"Authorization": "Bearer %s" % key}
+
+    def _json_req(url, payload=None, method="GET", timeout=60, extra_headers=None):
+        data = json.dumps(payload, ensure_ascii=False).encode("utf-8") if payload is not None else None
+        hdrs = {"Content-Type": "application/json"}
+        hdrs.update(headers_auth)
+        if extra_headers:
+            hdrs.update(extra_headers)
+        req = urllib.request.Request(url, data=data, method=method, headers=hdrs)
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8", "replace"))
+
+    tasks, plan_shots, skips = [], [], []
+    for shot in candidates:
+        shot = int(shot)
+        row = rows.get(shot) or {}
+        prompt = _shot_prompt_for(
+            row, params.get("style_preset"), params.get("style"),
+            params.get("consistency_anchor") or "",
+        ) or str(row.get("画面描述") or row.get("prompt") or "") or ("漫剧镜头 %s" % shot)
+        slot = meta.get(str(shot)) or {}
+        try:
+            prompt = _gate_prompt_person_action(self, params, prompt, shot=shot, slot=slot, force=True)
+            try:
+                prompt = stylepacks.inject_style_trigger(prompt, params)
+            except Exception:
+                pass
+        except Exception:
+            pass
+        try:
+            dur = int(float(str(slot.get("vid_duration") or params.get("vid_duration")
+                              or params.get("i2v_v2_duration") or 5)))
+        except Exception:
+            dur = 5
+        dur = minimax_h3.clamp_duration(dur)
+        handle = str(slot.get("gateway_file") or "").strip()
+        if not handle:
+            img = _img_of(shot)
+            if img:
+                name = "gw_%03d.png" % shot
+                try:
+                    with open(img, "rb") as f:
+                        blob = f.read()
+                    req = urllib.request.Request("%s/upload/%s" % (base, name),
+                                                 data=blob, method="POST",
+                                                 headers=headers_auth)
+                    with urllib.request.urlopen(req, timeout=180) as resp:
+                        resp.read()
+                    handle = name
+                    self._log("首帧回填云机 %s（镜 %s）" % (name, shot), "info")
+                except Exception as _ue:
+                    skips.append({"shot": shot, "error": "首帧回填失败：%s" % str(_ue)[:120]})
+                    continue
+        if not handle:
+            skips.append({"shot": shot, "error": "无首帧（本机无分镜图且无云端句柄）"})
+            continue
+        plan_shots.append(shot)
+        tasks.append({"prompt": prompt, "gateway_file": handle,
+                      "duration": dur, "ratio": "adaptive"})
+    if not tasks:
+        raise WorkflowError("批量出视频没有可提交的任务（首帧全缺失）")
+    self._log("i2v 批量提交 %d 镜（一次显存交接，镜间零等待）" % len(tasks), "info")
+    obj = _json_req(base + "/v2/video_batch", {"tasks": tasks}, method="POST", timeout=180)
+    ids = list(obj.get("task_ids") or [])
+    if len(ids) != len(tasks):
+        self._log("批量端点返回 %d 个 task_id（提交 %d 镜）" % (len(ids), len(tasks)), "warn")
+    results = [{"shot": s, "task_id": t, "status": "queued"}
+               for s, t in zip(plan_shots, ids)]
+    deadline = time.time() + max(600, 900 * max(1, len(tasks)))
+    pending = {r["task_id"] for r in results}
+    items, errors = [], []
+    while pending and time.time() < deadline:
+        time.sleep(5)
+        for r in results:
+            if r["status"] in ("done", "failed") or r["task_id"] not in pending:
+                continue
+            try:
+                q = _json_req(base + "/v2/query/video_generation/"
+                              + urllib.parse.quote(str(r["task_id"])), timeout=30)
+            except Exception as e:
+                r["tries"] = r.get("tries", 0) + 1
+                if r["tries"] > 6:
+                    r["status"] = "failed"
+                    errors.append({"shot": r["shot"], "error": str(e)[:200]})
+                    pending.discard(r["task_id"])
+                continue
+            task = q.get("task") if isinstance(q.get("task"), dict) else {}
+            st = str(task.get("status") or q.get("status") or "").lower()
+            if st in ("succeeded", "success", "ok", "finished", "done"):
+                url = (task.get("file") or {}).get("download_url") \
+                    if isinstance(task.get("file"), dict) else None
+                url = url or task.get("video_url") or (task.get("content") or {}).get("url")
+                if not url:
+                    r["status"] = "failed"
+                    errors.append({"shot": r["shot"], "error": "任务成功但无成片地址"})
+                    pending.discard(r["task_id"])
+                    continue
+                try:
+                    req = urllib.request.Request(url, headers=headers_auth)
+                    with urllib.request.urlopen(req, timeout=600) as resp:
+                        raw = resp.read()
+                    dst = _save_video_bytes(raw, os.path.join(clips_dir, "镜%03d" % int(r["shot"])))
+                    items.append({"shot": r["shot"], "path": dst})
+                    self._log("第 %s 镜批量视频已落盘：%s" % (r["shot"], os.path.basename(dst)), "ok")
+                    r["status"] = "done"
+                except Exception as e:
+                    r["status"] = "failed"
+                    errors.append({"shot": r["shot"], "error": str(e)[:200]})
+                pending.discard(r["task_id"])
+            elif st in ("failed", "cancelled", "canceled", "error"):
+                r["status"] = "failed"
+                errors.append({"shot": r["shot"],
+                               "error": str(task.get("error") or q.get("error") or "云机任务失败")[:200]})
+                pending.discard(r["task_id"])
+    for r in results:
+        if r["status"] == "queued":
+            errors.append({"shot": r["shot"], "error": "批量任务超时未完成"})
+    return {"ok": bool(items), "items": items, "errors": errors,
+            "skipped": skips, "submitted": len(tasks)}
 
 
 def _img_channel_for_run(params):
@@ -9632,6 +9954,46 @@ def _gen_character_sheets(self, characters="", names=None, overwrite=False):
     if not chars:
         return {"ok": False,
                 "error": "没有解析出角色。角色设定要写成「名字：外貌描述」，每行一个。"}
+    # 性别档案：设定里看不出男女时，用文本 LLM 从剧本提取（性别/外形/服装），
+    # 合并进描述——否则出图模型对中性名字会画错性别。
+    try:
+        _need = [c["name"] for c in chars
+                 if charsheet._infer_gender_blob(c.get("name"), c.get("desc")) == "u"]
+        _script = str(params.get("script") or "").strip()
+        if _need and _script:
+            _sys = """你是选角导演。从剧本中提取指定角色的档案，只输出严格 JSON，形如 {"角色名":{"性别":"女|男","年龄段":"如二十岁上下","外形":"一句话含脸型发型身量","服装":"一句话"}}，剧本没写的字段按剧情合理推断，不要输出其它内容。"""
+            _usr = "角色名单：%s\n\n剧本：\n%s" % ("、".join(_need), _script[:6000])
+            _pr = self.llm_chat({
+                "messages": [
+                    {"role": "system", "content": _sys},
+                    {"role": "user", "content": _usr},
+                ],
+                "max_tokens": 900,
+                "temperature": 0.2,
+            })
+            import re as _re
+            _txt = str(_pr.get("text") or "")
+            _m = _re.search(r"\{.*\}", _txt, _re.S)
+            _prof = json.loads(_m.group(0)) if _m else {}
+            _hit = 0
+            for c in chars:
+                pj = _prof.get(c["name"]) or {}
+                g = str(pj.get("性别") or "").strip()
+                look = "；".join(x for x in (str(pj.get("年龄段") or "").strip(),
+                                             str(pj.get("外形") or "").strip(),
+                                             str(pj.get("服装") or "").strip()) if x)
+                if g in ("女", "男"):
+                    c["desc"] = ("%s，%s" % (g, look)) if look else ("%s性，%s" % (g, str(c.get("desc") or "")))
+                    _hit += 1
+            if _hit:
+                self._log("角色性别档案已从剧本提取：%s" % "、".join(
+                    c["name"] for c in chars
+                    if charsheet._infer_gender_blob(c.get("name"), c.get("desc")) != "u"), "info")
+    except Exception as _pe:
+        try:
+            self._log("性别档案提取跳过：%s" % str(_pe)[:120], "warn")
+        except Exception:
+            pass
     # 定妆照硬门槛：主描述与多时空妆造都必须含服装/装备
     try:
         _miss_c = charsheet.missing_clothing_names(chars)
@@ -10623,9 +10985,187 @@ def _handle_ref_list(self):
             **out}
 
 
+# ── 云链路自愈：桌面一跑批，先确保 仙宫云隧道→网关→上游服务 通 ──────────
+# 背景：12-23/25 两次大翻车都是「桌面这边看起来在跑，其实隧道/网关早就死了」，
+# 26 镜全部画在墙上。根因有三，对应三招：
+#   ① 盒上网关 healthz 曾在事件循环里同步探测 6 个上游 → 整个网关卡死（已修，缓存版）
+#   ② 本机隧道进程死亡 / SSH banner 抖动（已修，指数退避 + keepalive）
+#   ③ 桌面此前对链路死亡毫无感知 → 本函数：跑批前置体检，不通就自愈到通为止
+XGC_TUNNEL_PY = r"C:\Users\13905\.capy\work\xgc-ssh\tunnel9100.py"
+XGC_INST_JSON = r"C:\Users\13905\.capy\work\xgc_inst.json"
+XGC_TUNNEL_LOG = r"C:\Users\13905\.capy\work\xgc-ssh\tunnel9100.log"
+
+
+def _chain_healthz(timeout=4.0):
+    """GET http://127.0.0.1:9100/healthz。200 即通（网关 healthz 已缓存化，正常毫秒级）。"""
+    try:
+        req = urllib.request.Request("http://127.0.0.1:9100/healthz",
+                                     headers={"Connection": "close"})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            body = r.read(4096).decode("utf-8", "replace")
+            if r.status == 200:
+                try:
+                    ups = (json.loads(body).get("upstreams") or {})
+                except Exception:
+                    ups = {}
+                return True, ups
+            return False, {"http": r.status}
+    except Exception as e:
+        return False, {"err": "%s: %s" % (type(e).__name__, str(e)[:100])}
+
+
+def _kill_tunnel_procs():
+    """杀掉所有 tunnel9100 隧道进程（曾出过 5 个僵尸隧道引发 SSH 重连风暴）。
+
+    ⚠️ 必须限定 python.exe + tunnel9100.py：powershell 自身命令行也含
+    'tunnel9100'，宽匹配会把 powershell 自己算进去/杀掉（实测踩坑）。
+    """
+    pids = []
+    try:
+        ps = ("Get-CimInstance Win32_Process | Where-Object { $_.Name -eq "
+              "'python.exe' -and $_.CommandLine -match 'tunnel9100.py' } "
+              "| ForEach-Object { $_.ProcessId }")
+        out = subprocess.run(["powershell", "-NoProfile", "-Command", ps],
+                             capture_output=True, text=True, timeout=30)
+        pids = [int(x) for x in (out.stdout or "").split()
+                if x.strip().isdigit()]
+    except Exception:
+        pass
+    me = os.getpid()
+    killed = []
+    for pid in pids:
+        if pid == me:
+            continue
+        try:
+            subprocess.run(["taskkill", "/F", "/PID", str(pid)],
+                           capture_output=True, timeout=15)
+            killed.append(pid)
+        except Exception:
+            pass
+    return killed
+
+
+def _start_tunnel():
+    """用当前解释器（自带 paramiko）把隧道拉起为独立进程。"""
+    if not os.path.isfile(XGC_TUNNEL_PY):
+        return False, "找不到隧道脚本 %s" % XGC_TUNNEL_PY
+    try:
+        logf = open(XGC_TUNNEL_LOG, "ab")
+        flags = 0
+        if os.name == "nt":
+            flags = (getattr(subprocess, "DETACHED_PROCESS", 0)
+                     | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+        subprocess.Popen([sys.executable, XGC_TUNNEL_PY],
+                         stdout=logf, stderr=logf,
+                         creationflags=flags, close_fds=True)
+        return True, "tunnel 已重启"
+    except Exception as e:
+        return False, "拉起隧道失败：%s" % str(e)[:120]
+
+
+def _xgc_ssh_run(cmd, timeout=120):
+    """SSH 到盒上执行命令（paramiko，读 XGC_INST_JSON；绝不打印密码）。"""
+    import paramiko  # ComfyUI python 自带
+    with open(XGC_INST_JSON, encoding="utf-8") as f:
+        inst = json.load(f)
+    cli = paramiko.SSHClient()
+    cli.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+    cli.connect(str(inst["ssh_domain"]), port=int(inst["ssh_port"]),
+                username=str(inst["ssh_user"]), password=str(inst["password"]),
+                timeout=20, banner_timeout=30, auth_timeout=30)
+    try:
+        _, out, err = cli.exec_command(cmd, timeout=timeout)
+        o = (out.read() or b"").decode("utf-8", "replace")[-1500:]
+        e = (err.read() or b"").decode("utf-8", "replace")[-600:]
+        return o, e
+    finally:
+        try:
+            cli.close()
+        except Exception:
+            pass
+
+
+def _preflight_chain(self, label="跑批"):
+    """云链路体检+自愈（每个跑批/生成入口先走这里，目标：一跑就通）。
+
+    链路：桌面 → 本机隧道(127.0.0.1:9100) → 盒上网关(:9100) → 上游(9101 出图/9102 h3/...)。
+    自愈三步：① 重启本机隧道 ② SSH 拉起盒上网关+服务 ③ 轮询 healthz 至通。
+    返回 (ok: bool, detail: str)；全程写 pipeline_log，让用户看得见。
+    """
+    def _log(level, text):
+        with self.lock:
+            self.pipeline_log.append({"level": level, "text": text})
+
+    ok, ups = _chain_healthz()
+    if ok:
+        img = str(ups.get("images") or "")
+        if img and img != "ok":
+            _log("info", "[链路体检] 隧道/网关通，出图上游 %s（可能刚加载）→ 继续跑，请求失败会自动重试" % img)
+        return True, "healthz ok"
+
+    _log("warn", "[链路体检] 仙宫云链路不通（%s）→ 自动自愈中，请稍候…" % json.dumps(ups, ensure_ascii=False)[:120])
+
+    # ① 本机隧道：杀干净再拉起（避免僵尸隧道叠加）
+    killed = _kill_tunnel_procs()
+    _log("info", "[链路自愈①] 本机隧道进程 %s → 用当前解释器重启隧道"
+         % (("已杀 " + ",".join(map(str, killed))) if killed else "本来就没有"))
+    _start_tunnel()
+    time.sleep(12)
+    ok, ups = _chain_healthz(timeout=6)
+    if ok:
+        _log("info", "[链路自愈①] 隧道重启后链路已通 ✔")
+        return True, "healed by tunnel restart"
+
+    # ② 盒上服务：SSH 拉起网关 + 出图（banner 抖动要重试，不要一次失败就放弃）
+    last_err = ""
+    for attempt in (1, 2, 3):
+        try:
+            o, e = _xgc_ssh_run(
+                "bash /root/deploy/service_start.sh; "
+                "bash /root/deploy/service_start.sh images >/dev/null 2>&1; echo done",
+                timeout=90)
+            _log("info", "[链路自愈②] 已 SSH 拉起盒上网关+出图服务（第 %d 次）%s"
+                 % (attempt, ("→ " + o.strip()[-120:]) if o.strip() else ""))
+            break
+        except Exception as e:
+            last_err = "%s: %s" % (type(e).__name__, str(e)[:120])
+            _log("warn", "[链路自愈②] SSH 第 %d 次失败：%s，5s 后重试" % (attempt, last_err))
+            time.sleep(5)
+    else:
+        _log("error", "[链路自愈②] SSH 三次都失败（%s）→ 请检查仙宫云实例是否还在运行" % last_err)
+        return False, "ssh heal failed: %s" % last_err
+
+    # ③ 等链路变绿（出图服务冷启动加载模型要 1~2 分钟）
+    deadline = time.time() + 240
+    while time.time() < deadline:
+        ok, ups = _chain_healthz(timeout=6)
+        if ok:
+            _log("info", "[链路自愈③] 链路已通 ✔（等了 %ds）"
+                 % int(240 - (deadline - time.time())))
+            return True, "healed (services up)"
+        time.sleep(8)
+    _log("error", "[链路自愈③] 等了 4 分钟链路仍不通 → 请到仙宫云控制台看实例状态/日志")
+    return False, "heal timeout"
+
+
 def _handle_run(self, body):
     if self.busy():
         raise WorkflowError("已有任务在跑，请先等它结束或点「停止」")
+    # ⭐ 云链路体检+自愈：任何跑批入口先确保 仙宫云隧道→网关→上游 通，
+    #    「桌面端一跑就能接通」——链路断了自动修，修不好才报错。
+    try:
+        chain_ok, chain_msg = self._preflight_chain()
+        if not chain_ok:
+            raise WorkflowError(
+                "仙宫云链路自愈失败：%s\n"
+                "→ 请检查云实例是否还在运行（设置 → 仙宫云 → 实例）。" % chain_msg)
+    except WorkflowError:
+        raise
+    except Exception as e:
+        # 体检本身炸了不应拦住跑批（旧机无 SSH 配置等情况），只记日志
+        with self.lock:
+            self.pipeline_log.append({"level": "warn",
+                                      "text": "[链路体检] 跳过：%s" % str(e)[:120]})
     mode = str(body.get("mode") or "stage").strip()
     # ⚠️ 必须白名单校验：下面是 if/elif 结构，任何不认识的值都会掉进
     #    最后那段「全流程」——一条前端笔误（mode:"batch"）就会启动
@@ -11073,7 +11613,9 @@ def _gen_scene_sheets(self, scenes="", names=None, overwrite=False):
                 )}
     genre, hint = _characters_genre_hint(
         params.get("genre"), params.get("custom_genre"), params.get("script"))
-    style = str(params.get("style") or "").strip()
+    # 场景参考图与成片画风解耦：参考图是几何/材质一致性锚点，
+    # 带上 ARRI 等电影调色会把参考图整体压暗（实测），故用中性描述。
+    style = "真实感材质细节，清晰对焦，均匀布光，场景设定参考"
     ep = self.episode_dir(params)
     out_dir = os.path.join(ep, SCENESHEET_SUBDIR)
     try:
@@ -11101,16 +11643,32 @@ def _gen_scene_sheets(self, scenes="", names=None, overwrite=False):
             else:
                 raw = self._gen_sheet_via_comfy(params, pos_use, name, ch)
             dst = _save_image_bytes(raw, os.path.splitext(dst)[0])
+            try:
+                _br = scenesheet.brighten_ref_image(dst)
+                if _br and _br.get("changed"):
+                    self._log("场景参考图自动提亮 %s：%.1f → %.1f" % (
+                        name, _br.get("mean_before") or 0, _br.get("mean_after") or 0), "info")
+            except Exception:
+                pass
             items.append({"name": name, "path": dst, "skipped": False,
                           "url": self.artifact_url(dst)})
         except Exception as e:
             errors.append({"name": name, "error": str(e)[:400]})
 
     polished_text = "\n".join(scenesheet.lines_from_scene_items(items_src))
-    return {"ok": bool(items), "items": items, "errors": errors,
-            "dir": out_dir, "genre": genre,
-            "polished": polished_names,
-            "scenes": polished_text}
+    out = {"ok": bool(items), "items": items, "errors": errors,
+           "dir": out_dir, "genre": genre,
+           "polished": polished_names,
+           "scenes": polished_text}
+    # 场景图重生后补绑：只填空槽 + 修错挂（overwrite=False，
+    # 不冲掉用户在分镜台手动挑选的参考图；定稿文件名不变，新图按名字解析即得）
+    try:
+        if out.get("ok"):
+            self.auto_bind_shot_refs(params, overwrite=False)
+            out["rebind"] = {"ok": True}
+    except Exception as _re:
+        out["rebind"] = {"ok": False, "error": str(_re)[:200]}
+    return out
 
 
 def generate_scene_sheets(self, scenes="", names=None, overwrite=False):
@@ -11122,13 +11680,18 @@ def generate_scene_sheets(self, scenes="", names=None, overwrite=False):
         nm = [str(x).strip() for x in nm if str(x).strip()]
     else:
         nm = None
+    _st = self.side_task_begin("无人场景图生成", detail="、".join(nm or [])[:120])
     try:
-        return _gen_scene_sheets(self, scenes=scenes or "",
-                                 names=nm or None,
-                                 overwrite=bool(overwrite))
+        out = _gen_scene_sheets(self, scenes=scenes or "",
+                                names=nm or None,
+                                overwrite=bool(overwrite))
     except Exception as e:
-        return {"ok": False, "error": "场景图生成失败：%s" % str(e)[:300],
-                "items": [], "errors": [{"name": "", "error": str(e)[:300]}]}
+        out = {"ok": False, "error": "场景图生成失败：%s" % str(e)[:300],
+               "items": [], "errors": [{"name": "", "error": str(e)[:300]}]}
+    finally:
+        self.side_task_end(_st, ok=bool(out.get("ok")),
+                           err=str(out.get("error") or "")[:200])
+    return out
 
 
 def generate_character_sheets(self, characters="", names=None, overwrite=False):
@@ -11147,13 +11710,17 @@ def generate_character_sheets(self, characters="", names=None, overwrite=False):
         nm = [str(x).strip() for x in nm if str(x).strip()]
     else:
         nm = None
+    _st = self.side_task_begin("角色定妆照生成", detail="、".join(nm or [])[:120])
     try:
         out = _gen_character_sheets(self, characters=characters or "",
                                     names=nm or None,
                                     overwrite=bool(overwrite))
     except Exception as e:
-        return {"ok": False, "error": "定妆照生成失败：%s" % str(e)[:300],
-                "items": [], "errors": [{"name": "", "error": str(e)[:300]}]}
+        out = {"ok": False, "error": "定妆照生成失败：%s" % str(e)[:300],
+               "items": [], "errors": [{"name": "", "error": str(e)[:300]}]}
+    finally:
+        self.side_task_end(_st, ok=bool(out.get("ok")),
+                           err=str(out.get("error") or "")[:200])
     # 定妆重生后：清掉旧 ref_image 绑定并以 overwrite 重挂最新 PNG（mtime 优先）
     try:
         made_names = []
@@ -12064,6 +12631,9 @@ def _script_draft_prompts_locked(self, body=None):
         or (self.settings or {}).get("characters") or ""
     ).strip()
     key = (script, int(target or 0), drama_name, characters)
+    _st = self.side_task_begin(
+        "画面提示词草稿（豆包）",
+        detail=(drama_name + (" · 目标 %d 镜" % target if target else ""))[:120])
     try:
         result = _script_draft_prompts(self, body)
     except Exception as e:
@@ -12072,6 +12642,9 @@ def _script_draft_prompts_locked(self, body=None):
             "desc": "生成画面提示词失败：%s" % str(e)[:200],
             "error": str(e)[:200], "rows": [],
         }
+    finally:
+        self.side_task_end(_st, ok=bool(result.get("ok")),
+                           err=str(result.get("desc") or result.get("error") or "")[:200])
     _draft_prompts_finish(key, result)
     return result
 
@@ -12337,8 +12910,199 @@ App.music_generate = _oss_music_generate
 App.handle_ref_upload = _handle_ref_upload
 App.handle_ref_list = _handle_ref_list
 App.handle_refs_autobind = _handle_refs_autobind
+
+
+def _handle_ref_rollback(self, body=None):
+    """版本回退：把 refs/<kind>/<name><version> 提升为当前定稿。
+
+    body: {kind: "character"|"scene", name: "祝青梧", version: "_v3"}
+      · version 为空字符串 = 无操作（前端只对具体版本发起回退）
+      · 回退前把当前定稿归档为 _vN（archive_file_as_version，同重生成轮转）——
+        退错了还能再退回来，不会丢任何一版
+      · 回退后 auto_bind_shot_refs(overwrite=True)，分镜台立刻用回退后的图
+    """
+    import shutil
+    body = body or {}
+    kind = "scene" if str(body.get("kind") or "").strip().lower() == "scene" else "character"
+    name = re.sub(r'[\\/:*?"<>|]+', "_", str(body.get("name") or "").strip())
+    version = str(body.get("version") or "").strip()
+    if version and not re.match(r"^_v\d+$", version):
+        return {"ok": False, "error": "版本号格式应为 _vN（如 _v3）"}
+    if not name:
+        return {"ok": False, "error": "缺少资产名"}
+    params = self._load_settings()
+    ep = self.episode_dir(params)
+    d = os.path.join(ep, "refs", kind)
+    if not os.path.isdir(d):
+        return {"ok": False, "error": "目录不存在：%s" % d}
+
+    exts = (".png", ".jpg", ".jpeg", ".webp", ".bmp")
+
+    def _find(stem):
+        for fn in sorted(os.listdir(d)):
+            b = os.path.splitext(fn)[0]
+            if b == stem and os.path.splitext(fn)[1].lower() in exts:
+                return os.path.join(d, fn)
+        return None
+
+    src = _find(name + version) if version else None
+    if not src:
+        return {"ok": False, "error": "找不到版本文件：%s%s" % (name, version)}
+    final = _find(name)
+    if final is None:
+        # 定稿不存在（被删除/清空）也能回退：直接把版本复制为定稿
+        import shutil
+        dst = os.path.join(d, name + os.path.splitext(src)[1])
+        shutil.copyfile(src, dst)
+        try:
+            os.utime(dst, None)
+        except Exception:
+            pass
+        rebind = {"ok": False}
+        try:
+            rebind = self.auto_bind_shot_refs(params, overwrite=False)
+        except Exception as _re2:
+            rebind = {"ok": False, "error": str(_re2)[:200]}
+        self._log("参考图定稿恢复：%s ← %s（此前无定稿）" % (name, os.path.basename(src)), "info")
+        return {"ok": True, "final": dst, "restored_from": src,
+                "archived_to": None, "rebind": rebind,
+                "desc": "已恢复 %s 的定稿 ← %s（此前无定稿）" % (name, os.path.basename(src))}
+    if os.path.abspath(src) == os.path.abspath(final):
+        return {"ok": True, "unchanged": True, "final": final,
+                "desc": "该版本已是当前定稿"}
+    archived = None
+    try:
+        archived = benchmark_helpers.archive_file_as_version(final)
+    except Exception:
+        archived = None
+    shutil.copyfile(src, final)
+    try:
+        os.utime(final, None)
+    except Exception:
+        pass
+    rebind = {"ok": False}
+    try:
+        rebind = self.auto_bind_shot_refs(params, overwrite=True)
+    except Exception as _re:
+        rebind = {"ok": False, "error": str(_re)[:200]}
+    self._log("参考图版本回退：%s ← %s%s" % (
+        name, os.path.basename(src),
+        ("（旧定稿存为 %s）" % os.path.basename(archived)) if archived else ""), "info")
+    return {"ok": True, "final": final, "restored_from": src,
+            "archived_to": archived, "rebind": rebind,
+            "desc": "已回退 %s%s%s" % (
+                name,
+                " ← " + os.path.basename(src),
+                ("（原定稿已存为 %s，可随时再切回）" % os.path.basename(archived)) if archived else "")}
+
+
+App.handle_ref_rollback = _handle_ref_rollback
+
+
+def _handle_ref_delete(self, body=None):
+    """删除某个参考图版本（版本中心清理用）。
+
+    body: {kind: "character"|"scene", name: "祝青梧", version: "_v3"|""}
+      · version="" 表示删当前定稿：删前会把 mtime 最新的 _vN 重命名为定稿顶上
+        （绑定文件名不变，分镜台不断链）；没有任何 _vN 时才会真删空。
+    不可恢复（无回收站），前端必须二次确认。
+    """
+    body = body or {}
+    kind = "scene" if str(body.get("kind") or "").strip().lower() == "scene" else "character"
+    name = re.sub(r'[\\/:*?"<>|]+', "_", str(body.get("name") or "").strip())
+    version = str(body.get("version") or "").strip()
+    if version and not re.match(r"^_v\d+$", version):
+        return {"ok": False, "error": "版本号格式应为 _vN（如 _v3）"}
+    if not name:
+        return {"ok": False, "error": "缺少资产名"}
+    params = self._load_settings()
+    ep = self.episode_dir(params)
+    d = os.path.join(ep, "refs", kind)
+    if not os.path.isdir(d):
+        return {"ok": False, "error": "目录不存在：%s" % d}
+    exts = (".png", ".jpg", ".jpeg", ".webp", ".bmp")
+
+    def _find(stem):
+        for fn in sorted(os.listdir(d)):
+            b = os.path.splitext(fn)[0]
+            if b == stem and os.path.splitext(fn)[1].lower() in exts:
+                return os.path.join(d, fn)
+        return None
+
+    target = _find(name + version) if version else _find(name)
+    if not target:
+        return {"ok": False, "error": "找不到要删除的文件：%s%s" % (name, version)}
+    # 双保险：目标必须就在 refs/<kind>/ 这一层
+    if os.path.dirname(os.path.abspath(target)) != os.path.abspath(d):
+        return {"ok": False, "error": "目标路径异常，已拒绝删除"}
+    if version:
+        os.remove(target)
+        self._log("参考图版本已删除：%s%s" % (name, version), "warn")
+        return {"ok": True, "deleted": os.path.basename(target),
+                "desc": "已删除 %s%s" % (name, version)}
+    # 删当前定稿：**真删除**（不自动顶上）。引用它的分镜槽同步清空，
+    # 由用户在参考选择器里重新挑一版（此前「自动顶上」会让绿框永不消失，违背删除预期）
+    os.remove(target)
+    deleted_base = os.path.basename(target)
+    cleared = 0
+    try:
+        cleared = self._clear_refs_pointing_to(kind, name)
+    except Exception as _ce:
+        self._log("清理引用槽失败：%s" % str(_ce)[:150], "warn")
+    rebind = {"ok": False}
+    try:
+        rebind = self.auto_bind_shot_refs(params, overwrite=False)
+    except Exception as _re:
+        rebind = {"ok": False, "error": str(_re)[:200]}
+    self._log("参考图当前定稿已删除：%s（无定稿状态；引用槽已清 %s 处）"
+              % (name, cleared), "warn")
+    return {"ok": True, "deleted": deleted_base, "promoted": None,
+            "cleared_slots": cleared, "rebind": rebind,
+            "desc": "已删除当前定稿（该资产暂无定稿；分镜台引用已清空，需重新选一版）"}
+
+
+def _clear_refs_pointing_to(self, kind, name):
+    """把 shots_meta 里指向 <name>.png 的参考槽清空，返回清理的槽位数。"""
+    try:
+        csvp = self.csv_path(self._load_settings())
+        meta = storyboard.read_meta(csvp) or {}
+    except Exception:
+        return 0
+    bad = {name.lower(), (name + ".png").lower()}
+    n = 0
+    for sid, slot in list(meta.items()):
+        if not isinstance(slot, dict):
+            continue
+        slot2 = dict(slot)
+        touched = False
+        if kind == "character":
+            refs = slot2.get("ref_image")
+            if isinstance(refs, list) and refs:
+                keep = [r for r in refs
+                        if str(r or "").strip().lower() not in bad]
+                if len(keep) != len(refs):
+                    slot2["ref_image"] = keep if keep else [""]
+                    touched = True
+        else:
+            sc = str(slot2.get("ref_scene") or "").strip().lower()
+            if sc in bad:
+                slot2.pop("ref_scene", None)
+                touched = True
+        if touched:
+            meta[sid] = slot2
+            n += 1
+    if n:
+        try:
+            storyboard.write_meta(csvp, meta)
+        except Exception:
+            pass
+    return n
+
+
+App.handle_ref_delete = _handle_ref_delete
 App.handle_ref_pick_clip = _handle_ref_pick_clip
 App.handle_run = _handle_run
+App._preflight_chain = _preflight_chain
 App.handle_stop = _handle_stop
 
 
@@ -12362,6 +13126,14 @@ def _pick_port(preferred, tries=40):
 def _setup_logging():
     """用 pythonw.exe 启动时没有控制台，print 会炸 —— 把输出接到日志文件。"""
     if sys.stdout is not None and sys.stderr is not None:
+        # ⚠️ 中文 Windows 控制台是 GBK：print 到 ✗/emoji 这类字符会直接
+        #    UnicodeEncodeError，曾把跑批的报错路径炸死过（日志卡在
+        #    'gbk' codec can't encode）。统一重配成 UTF-8 + 宽松替换。
+        for st in (sys.stdout, sys.stderr):
+            try:
+                st.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
         return None
     os.makedirs(DATA_DIR, exist_ok=True)
     log_path = os.path.join(DATA_DIR, "app.log")

@@ -1,0 +1,6 @@
+node_modules/
+dist/
+*.tsbuildinfo
+_tmp*
+_test_backend*
+_agent_scratch/

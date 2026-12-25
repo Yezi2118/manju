@@ -675,6 +675,15 @@ def sheet_prompt(char, style="", hint="", background="纯白背景"):
             pass
     bits = []
     if name: bits.append("character %s" % name)
+    # 显式性别标记：推断为女/男时一定写进提示词，杜绝中性渲染
+    try:
+        _g = _infer_gender_blob(name, desc)
+        if _g == "f":
+            bits.append("女性角色，female character, feminine body silhouette, no masculine features")
+        elif _g == "m":
+            bits.append("男性角色，male character, masculine body silhouette, no feminine features")
+    except Exception:
+        pass
     if desc: bits.append(desc)
     try:
         bits.append(clothing_lock_for_prompt(desc, hint))

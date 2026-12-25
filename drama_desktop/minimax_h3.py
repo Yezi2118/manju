@@ -134,10 +134,16 @@ def normalize_image_url(image):
     return s
 
 
-def build_create_body(prompt, image=None, duration=5, resolution=None, ratio=None, model=None):
-    """构造创建任务请求体（不发网）。i2v 默认 ratio=adaptive；纯文生视频用 9:16。"""
+def build_create_body(prompt, image=None, duration=5, resolution=None, ratio=None, model=None, gateway_file=None):
+    """构造创建任务请求体（不发网）。i2v 默认 ratio=adaptive；纯文生视频用 9:16。
+
+    gateway_file：云机网关侧已留存的出图句柄（gw_xxx.png）。带它时首帧不回传本机、
+    也不再上行——网关在云端直接取文件，本机指令流量降到 KB 级。
+    """
     content = [{"type": "text", "text": str(prompt or "")}]
     img_url = normalize_image_url(image) if image else None
+    if gateway_file:
+        img_url = "gateway:" + str(gateway_file)
     if img_url:
         content.append({
             "type": "image_url",
@@ -230,7 +236,7 @@ def _parse_video_url(task):
     return str(url or "").strip()
 
 
-def generate_video(settings, prompt, image=None, duration=5, ratio=None, resolution=None, poll_interval=10, poll_timeout=900):
+def generate_video(settings, prompt, image=None, duration=5, ratio=None, resolution=None, poll_interval=10, poll_timeout=900, gateway_file=None):
     """创建并轮询 H3 视频任务，返回 MP4 字节。dry_run 不发网。"""
     c = cfg(settings)
     if c.get("dry_run"):
@@ -243,7 +249,7 @@ def generate_video(settings, prompt, image=None, duration=5, ratio=None, resolut
     body = build_create_body(
         prompt, image=image, duration=duration,
         resolution=resolution or c["resolution"],
-        ratio=ratio, model=c["model"],
+        ratio=ratio, model=c["model"], gateway_file=gateway_file,
     )
     if local_ready(settings):
         base = c["local_endpoint"]
@@ -254,7 +260,7 @@ def generate_video(settings, prompt, image=None, duration=5, ratio=None, resolut
         create_url = c["base_url"] + CREATE_PATH
         query_base = c["base_url"]
         key = c["api_key"]
-    obj, _code = _http_json("POST", create_url, body, api_key=key, timeout=60)
+    obj, _code = _http_json("POST", create_url, body, api_key=key, timeout=600)  # 24G 首帧 base64 上行过代理需 >60s
     task_id = _parse_task_id(obj)
     if not task_id:
         # 有的本地实现同步返回视频
@@ -287,7 +293,7 @@ def generate_video(settings, prompt, image=None, duration=5, ratio=None, resolut
     raise RuntimeError("MiniMax H3 等待超时（task_id=%s）" % task_id)
 
 
-def generate_i2v(settings, image, prompt="", duration=5, ratio="adaptive", resolution=None):
-    if not image:
+def generate_i2v(settings, image, prompt="", duration=5, ratio="adaptive", resolution=None, gateway_file=None):
+    if not image and not gateway_file:
         raise RuntimeError(MISSING_FRAME)
-    return generate_video(settings, prompt, image=image, duration=duration, ratio=ratio or "adaptive", resolution=resolution)
+    return generate_video(settings, prompt, image=image, duration=duration, ratio=ratio or "adaptive", resolution=resolution, gateway_file=gateway_file)

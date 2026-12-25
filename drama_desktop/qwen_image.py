@@ -325,6 +325,22 @@ def _extract_image_bytes(obj):
     return None
 
 
+LAST_GATEWAY_FILE = ""  # 最近一次网关响应附带的云端产物句柄（i2v 免重传用）
+
+
+def _stash_gateway_handle(obj):
+    """网关在响应 item 里附 gateway_file 时记下句柄（仅自托管网关会带）。"""
+    global LAST_GATEWAY_FILE
+    try:
+        for it in (obj.get("data") or []) if isinstance(obj, dict) else []:
+            gf = str((it or {}).get("gateway_file") or "").strip()
+            if gf:
+                LAST_GATEWAY_FILE = gf
+                return
+    except Exception:
+        pass
+
+
 def generate_image(settings, prompt, size=None, aspect=None, images=None, seed=None, negative_prompt=None):
     """生成一张图，返回 PNG/JPEG 字节。缺 Key/本地地址时抛出中文错误。不自动下载权重。
 
@@ -343,6 +359,7 @@ def generate_image(settings, prompt, size=None, aspect=None, images=None, seed=N
         url_oai = base if base.endswith("/images/generations") else (base + "/v1/images/generations")
         body = build_openai_body(prompt, size=size, aspect=aspect, images=images, model=c["model"], prompt_extend=c["prompt_extend"], watermark=False)
         obj, _code = _request_json(url_oai, body, c.get("api_key") or "local", timeout=300)
+        _stash_gateway_handle(obj)
         raw = _extract_image_bytes(obj)
         if not raw:
             raise RuntimeError("本地 Qwen-Image 未返回图片")
@@ -361,6 +378,7 @@ def generate_image(settings, prompt, size=None, aspect=None, images=None, seed=N
         if negative_prompt and "qwen-image-3" in str(c["model"]):
             body.setdefault("parameters", {})["negative_prompt"] = str(negative_prompt)
     obj, _code = _request_json(url, body, c["api_key"], timeout=180)
+    _stash_gateway_handle(obj)
     raw = _extract_image_bytes(obj)
     if not raw:
         raise RuntimeError("Qwen-Image 未返回图片")

@@ -243,6 +243,17 @@ def _shot_scenes(row, meta_slot, declared_scenes, scene_files, ep=None):
         # 仅一张场景图时兜底挂上。旧逻辑用「门/街/外」等字做正向条件，
         # 室内戏不写全名时会漏绑（如「夯土木屋」对不上「沈府后院三间屋」）。
         return scene_files[0]
+    # 兜底按「场景资产数」而不是「文件数」：<名>_vN 是同场景的版本，
+    # 多版本不应让兜底失效（删定稿/多版本后曾全量漏绑）。优先挂定稿文件。
+    uniq = []
+    for fn in scene_files:
+        st = _stem(fn)
+        base = re.sub(r"_v\d+$", "", st)
+        if base and base not in uniq:
+            uniq.append(base)
+    if len(uniq) == 1:
+        finals = [fn for fn in scene_files if _stem(fn) == uniq[0]]
+        return finals[0] if finals else scene_files[0]
     return ""
 
 
