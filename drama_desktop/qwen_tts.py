@@ -162,25 +162,41 @@ def _urlopen(req, timeout=60):
     return _opener.open(req, timeout=timeout)
 
 
-def _http_json(url, payload, api_key, timeout=60):
+def _http_json(url, payload, api_key, timeout=60, attempts=3):
+    """POST JSON，分级重试：连接类错误/5xx 重试（隧道抖动、TTS 上游瞬断 500），
+    4xx 不重试。退避 4s/8s。背景：2026-12-25 第 9 镜配音因一次上游 500 整镜失败。
+    """
     data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-    headers = {"Content-Type": "application/json", "Accept": "application/json"}
-    if api_key:
-        headers["Authorization"] = "Bearer %s" % api_key
-    req = urllib.request.Request(url, data=data, headers=headers, method="POST")
-    try:
-        resp = _urlopen(req, timeout=timeout)
-        raw = resp.read()
-    except urllib.error.HTTPError as e:
-        err = e.read() if hasattr(e, "read") else b""
-        msg = err.decode("utf-8", "replace")[:500]
-        raise RuntimeError("Qwen3-TTS HTTP %s：%s" % (e.code, msg))
-    except Exception as e:
-        raise RuntimeError("Qwen3-TTS 请求失败：%s" % e)
-    try:
-        return json.loads(raw.decode("utf-8", "replace"))
-    except Exception:
-        raise RuntimeError("Qwen3-TTS 响应不是 JSON")
+    last_err = ""
+    for i in range(max(1, attempts)):
+        headers = {"Content-Type": "application/json", "Accept": "application/json"}
+        if api_key:
+            headers["Authorization"] = "Bearer %s" % api_key
+        req = urllib.request.Request(url, data=data, headers=headers,
+                                     method="POST")
+        try:
+            resp = _urlopen(req, timeout=timeout)
+            raw = resp.read()
+            try:
+                return json.loads(raw.decode("utf-8", "replace"))
+            except Exception:
+                raise RuntimeError("Qwen3-TTS 响应不是 JSON")
+        except urllib.error.HTTPError as e:
+            err = e.read() if hasattr(e, "read") else b""
+            msg = err.decode("utf-8", "replace")[:500]
+            if e.code in (500, 502, 503, 504) and i < attempts - 1:
+                last_err = "HTTP %s：%s" % (e.code, msg[:120])
+                time.sleep(4 * (i + 1))
+                continue
+            raise RuntimeError("Qwen3-TTS HTTP %s：%s" % (e.code, msg))
+        except Exception as e:
+            if i < attempts - 1:
+                last_err = "%s: %s" % (type(e).__name__, str(e)[:120])
+                time.sleep(4 * (i + 1))
+                continue
+            raise RuntimeError("Qwen3-TTS 请求失败：%s" % e)
+    raise RuntimeError("Qwen3-TTS 请求失败（重试 %d 次后）：%s"
+                       % (attempts, last_err))
 
 
 def _extract_audio_bytes(obj, api_key=""):

@@ -261,15 +261,18 @@ async def images_generate(request: Request):
     if not images:
         def _txt2img():
             return _client.post(f"{UP_IMAGES}/v1/images/generations", json=body,
-                                headers={"Authorization": request.headers.get("authorization", "")})
+                                headers={"Authorization": request.headers.get("authorization", "")},
+                                timeout=300)
         try:
-            r = _txt2img()
+            # 同步 httpx 调用必须丢进线程：在 async 处理器里直接调会冻结整个事件循环
+            # （出图 30-90s 期间 healthz/其他请求全部超时——2026-12-25 整晚卡死的元凶）
+            r = await asyncio.to_thread(_txt2img)
         except Exception:
             r = None
         if r is None or r.status_code >= 500:
             # sglang broker 偶发退出（health 503）：重拉实例后重试一次，不丢请求
             await asyncio.to_thread(_ensure_images)
-            r = _txt2img()
+            r = await asyncio.to_thread(_txt2img)
         if "json" not in r.headers.get("content-type", ""):
             return JSONResponse(content={"data": []}, status_code=r.status_code)
         out = r.json()
@@ -283,7 +286,8 @@ async def images_generate(request: Request):
                 blob = Path(fp).read_bytes()
             elif item.get("url"):
                 u = str(item["url"])
-                fr = _client.get(f"{UP_IMAGES}{u}" if u.startswith("/") else u)
+                fr = await asyncio.to_thread(
+                    _client.get, f"{UP_IMAGES}{u}" if u.startswith("/") else u)
                 if fr.status_code < 400:
                     blob = fr.content
             if blob:
@@ -294,7 +298,7 @@ async def images_generate(request: Request):
     files, blobs = [], []
     for i, it in enumerate(images):
         if str(it).startswith("http"):
-            blobs.append(_client.get(str(it)).content)
+            blobs.append((await asyncio.to_thread(_client.get, str(it))).content)
         else:
             blobs.append(_decode_data_uri(str(it)))
         files.append(("image", (f"ref{i}.png", blobs[-1], "image/png")))
@@ -303,14 +307,15 @@ async def images_generate(request: Request):
     if body.get("size"):
         form["size"] = (None, str(body["size"]))
     def _i2i():
-        return _client.post(f"{UP_IMAGES}/v1/images/edits", data=form, files=files)
+        return _client.post(f"{UP_IMAGES}/v1/images/edits", data=form, files=files,
+                            timeout=300)
     try:
-        r = _i2i()
+        r = await asyncio.to_thread(_i2i)
     except Exception:
         r = None
     if r is None or r.status_code >= 500:
         await asyncio.to_thread(_ensure_images)
-        r = _i2i()
+        r = await asyncio.to_thread(_i2i)
     if r.status_code >= 400:
         raise HTTPException(status_code=r.status_code, detail=f"出图上游错误：{r.text[:400]}")
     out = r.json()
@@ -564,7 +569,8 @@ async def voice_clone(request: Request):
     ref = str(body.get("ref_audio") or "").strip()
     if not ref:
         raise HTTPException(status_code=400, detail="缺少 ref_audio")
-    blobs = _decode_data_uri(ref) if ref.startswith("data:") else _client.get(ref).content
+    blobs = _decode_data_uri(ref) if ref.startswith("data:") \
+        else (await asyncio.to_thread(_client.get, ref)).content
     prefix = re.sub(r"[^0-9A-Za-z_-]", "", str(body.get("prefix") or "drama")) or "drama"
     vid = f"{prefix}_{uuid.uuid4().hex[:8]}"
     (VOICE_DIR / f"{vid}.wav").write_bytes(blobs)
@@ -599,7 +605,8 @@ async def speech(request: Request):
         upstream = UP_TTS_BASE
     else:
         upstream = UP_TTS_CUSTOM
-    r = _client.post(f"{upstream}/v1/audio/speech", json=payload)
+    r = await asyncio.to_thread(_client.post, f"{upstream}/v1/audio/speech",
+                                json=payload, timeout=180)
     if r.status_code >= 400:
         raise HTTPException(status_code=r.status_code, detail=f"TTS 上游错误：{r.text[:400]}")
     return {"audio": {"data": base64.b64encode(r.content).decode()}}
@@ -617,7 +624,8 @@ async def music_proxy(rest: str, request: Request):
     body = await request.body()
     headers = {"Content-Type": request.headers.get("content-type", "application/json"),
                "Authorization": request.headers.get("authorization", "")}
-    r = _client.post(f"{UP_MUSIC}/{rest}", content=body, headers=headers)
+    r = await asyncio.to_thread(_client.post, f"{UP_MUSIC}/{rest}",
+                                content=body, headers=headers, timeout=180)
     return Response(content=r.content, status_code=r.status_code,
                     media_type=r.headers.get("content-type", "application/octet-stream"))
 
@@ -631,9 +639,11 @@ async def llm_proxy(rest: str, request: Request):
     headers = {"Content-Type": request.headers.get("content-type", "application/json"),
                "Authorization": request.headers.get("authorization", "")}
     if request.method == "GET":
-        r = _client.get(f"{UP_LLM}/{rest}", headers=headers)
+        r = await asyncio.to_thread(_client.get, f"{UP_LLM}/{rest}",
+                                    headers=headers, timeout=120)
     else:
-        r = _client.post(f"{UP_LLM}/{rest}", content=body, headers=headers)
+        r = await asyncio.to_thread(_client.post, f"{UP_LLM}/{rest}",
+                                    content=body, headers=headers, timeout=120)
     return Response(content=r.content, status_code=r.status_code,
                     media_type=r.headers.get("content-type", "application/json"))
 

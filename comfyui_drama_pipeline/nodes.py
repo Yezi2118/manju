@@ -202,7 +202,7 @@ STYLE_PRESETS = {
     # 3D 与写实
     "3D卡通": "3d render, pixar style, stylized character, subsurface scattering, soft global illumination, cinematic depth of field",
     "3D写实": "3d photorealistic render, physically based shading, detailed material, cinematic global illumination, octane render quality",
-    "厚涂写实": "semi-realistic, painterly rendering, detailed skin texture, dramatic chiaroscuro, film grain, cinematic composition",
+    "厚涂写实": "semi-realistic live-action comic, near-real skin texture, soft studio lighting, dramatic key light, film grain, cinematic composition",
     "电影质感": "cinematic film still, shot on ARRI ALEXA LF, anamorphic lens, dramatic key light, shallow depth of field, kodak color science",
     "数字油画": "digital oil painting, visible impasto brush stroke, rich pigment layering, museum artwork quality, classical lighting",
     # 特殊风格
