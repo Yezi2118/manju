@@ -14,6 +14,7 @@ import type { OutputGroup } from '../api/types';
 import { useApp } from '../store/AppContext';
 import { useRunner } from '../hooks/useRunner';
 import { STATE_LABEL, jobProgressPct, stageSub, stageText } from '../hooks/useProgress';
+import { JobStageStrip } from '../components/JobStageStrip';
 
 const { Text, Paragraph } = Typography;
 
@@ -60,6 +61,14 @@ export function ProgressDrawer() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {/* ⭐ 项目进度：七段阶段条（唯一计算源 jobStageStates） */}
+      <div>
+        <Text strong size="small">项目进度</Text>
+        <div style={{ marginTop: 8 }}>
+          <JobStageStrip />
+        </div>
+      </div>
+
       {/* 正在运行的任务（pipeline 当前步 + 旁路任务）+ 最近完成的旁路任务 */}
       {(() => {
         const side = snap?.side_tasks || [];

@@ -14,6 +14,7 @@ import type { StageKey } from '../api/types';
 import { useApp } from '../store/AppContext';
 import { useRunner } from '../hooks/useRunner';
 import { jobProgressPct, stageSub, stageText } from '../hooks/useProgress';
+import { JobStageStrip } from '../components/JobStageStrip';
 
 const { Text, Paragraph } = Typography;
 
@@ -141,9 +142,10 @@ export function ActionBar() {
         ))}
       </div>
 
-      {/* 进度条（常驻，就在执行按钮旁边） */}
+      {/* 进度条（常驻，就在执行按钮旁边）：第一行=项目进度阶段条，第二行=原进度 */}
       {showProgress && (
         <div className="drama-ab-progress">
+          <JobStageStrip compact />
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Text size="small" style={{ whiteSpace: 'nowrap', flex: '0 0 auto' }}>
               {stageText(snap)}

@@ -398,6 +398,15 @@ html.skin-anim * {
   text-overflow: ellipsis;
 }
 
+/* ── 项目进度阶段条（JobStageStrip）──────────────────────────── */
+.drama-jobstage-strip .drama-jobstage-pulse {
+  animation: drama-jobstage-pulse 1.6s ease-in-out infinite;
+}
+@keyframes drama-jobstage-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.72; transform: scale(1.04); }
+}
+
 /* ══ 分镜卡 ══════════════════════════════════════════════════════ */
 .drama-shotgrid {
   display: grid;
