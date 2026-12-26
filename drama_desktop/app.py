@@ -11112,11 +11112,16 @@ def _xgc_ssh_run(cmd, timeout=120):
             pass
 
 
-def _preflight_chain(self, label="跑批"):
+def _preflight_chain(self, label="跑批", stage_key=None):
     """云链路体检+自愈（每个跑批/生成入口先走这里，目标：一跑就通）。
 
     链路：桌面 → 本机隧道(127.0.0.1:9100) → 盒上网关(:9100) → 上游(9101 出图/9102 h3/...)。
     自愈三步：① 重启本机隧道 ② SSH 拉起盒上网关+服务 ③ 轮询 healthz 至通。
+    ⭐ 显存编排（2026-12-26 新增）：24G 卡装不下「出图(15-17G)+TTS(7G)」两个模型，
+       同时在卡上出图必 CUDA OOM（曾让 26 镜全 500）。按阶段换模型上卡：
+         · 出图/视频类阶段 → 确保出图服务在卡上，**停 TTS**
+         · 配音阶段 → 确保 TTS 在卡上，**停出图**
+       切换代价 ~2 分钟模型加载，换 26 镜全部能出图。
     返回 (ok: bool, detail: str)；全程写 pipeline_log，让用户看得见。
     """
     def _log(level, text):
@@ -11124,55 +11129,112 @@ def _preflight_chain(self, label="跑批"):
             self.pipeline_log.append({"level": level, "text": text})
 
     ok, ups = _chain_healthz()
-    if ok:
-        img = str(ups.get("images") or "")
-        if img and img != "ok":
-            _log("info", "[链路体检] 隧道/网关通，出图上游 %s（可能刚加载）→ 继续跑，请求失败会自动重试" % img)
-        return True, "healthz ok"
+    if not ok:
+        _log("warn", "[链路体检] 仙宫云链路不通（%s）→ 自动自愈中，请稍候…" % json.dumps(ups, ensure_ascii=False)[:120])
 
-    _log("warn", "[链路体检] 仙宫云链路不通（%s）→ 自动自愈中，请稍候…" % json.dumps(ups, ensure_ascii=False)[:120])
-
-    # ① 本机隧道：杀干净再拉起（避免僵尸隧道叠加）
-    killed = _kill_tunnel_procs()
-    _log("info", "[链路自愈①] 本机隧道进程 %s → 用当前解释器重启隧道"
-         % (("已杀 " + ",".join(map(str, killed))) if killed else "本来就没有"))
-    _start_tunnel()
-    time.sleep(12)
-    ok, ups = _chain_healthz(timeout=6)
-    if ok:
-        _log("info", "[链路自愈①] 隧道重启后链路已通 ✔")
-        return True, "healed by tunnel restart"
-
-    # ② 盒上服务：SSH 拉起网关 + 出图（banner 抖动要重试，不要一次失败就放弃）
-    last_err = ""
-    for attempt in (1, 2, 3):
-        try:
-            o, e = _xgc_ssh_run(
-                "bash /root/deploy/service_start.sh; "
-                "bash /root/deploy/service_start.sh images >/dev/null 2>&1; echo done",
-                timeout=90)
-            _log("info", "[链路自愈②] 已 SSH 拉起盒上网关+出图服务（第 %d 次）%s"
-                 % (attempt, ("→ " + o.strip()[-120:]) if o.strip() else ""))
-            break
-        except Exception as e:
-            last_err = "%s: %s" % (type(e).__name__, str(e)[:120])
-            _log("warn", "[链路自愈②] SSH 第 %d 次失败：%s，5s 后重试" % (attempt, last_err))
-            time.sleep(5)
-    else:
-        _log("error", "[链路自愈②] SSH 三次都失败（%s）→ 请检查仙宫云实例是否还在运行" % last_err)
-        return False, "ssh heal failed: %s" % last_err
-
-    # ③ 等链路变绿（出图服务冷启动加载模型要 1~2 分钟）
-    deadline = time.time() + 240
-    while time.time() < deadline:
+        # ① 本机隧道：杀干净再拉起（避免僵尸隧道叠加）
+        killed = _kill_tunnel_procs()
+        _log("info", "[链路自愈①] 本机隧道进程 %s → 用当前解释器重启隧道"
+             % (("已杀 " + ",".join(map(str, killed))) if killed else "本来就没有"))
+        _start_tunnel()
+        time.sleep(12)
         ok, ups = _chain_healthz(timeout=6)
         if ok:
-            _log("info", "[链路自愈③] 链路已通 ✔（等了 %ds）"
-                 % int(240 - (deadline - time.time())))
-            return True, "healed (services up)"
-        time.sleep(8)
-    _log("error", "[链路自愈③] 等了 4 分钟链路仍不通 → 请到仙宫云控制台看实例状态/日志")
-    return False, "heal timeout"
+            _log("info", "[链路自愈①] 隧道重启后链路已通 ✔")
+
+        # ② 盒上服务：SSH 拉起网关 + 需要的上游（banner 抖动要重试）
+        if not ok:
+            last_err = ""
+            for attempt in (1, 2, 3):
+                try:
+                    o, e = _xgc_ssh_run(
+                        "bash /root/deploy/service_start.sh; "
+                        "bash /root/deploy/service_start.sh images >/dev/null 2>&1; echo done",
+                        timeout=90)
+                    _log("info", "[链路自愈②] 已 SSH 拉起盒上网关+出图服务（第 %d 次）%s"
+                         % (attempt, ("→ " + o.strip()[-120:]) if o.strip() else ""))
+                    break
+                except Exception as e:
+                    last_err = "%s: %s" % (type(e).__name__, str(e)[:120])
+                    _log("warn", "[链路自愈②] SSH 第 %d 次失败：%s，5s 后重试" % (attempt, last_err))
+                    time.sleep(5)
+            else:
+                _log("error", "[链路自愈②] SSH 三次都失败（%s）→ 请检查仙宫云实例是否还在运行" % last_err)
+                return False, "ssh heal failed: %s" % last_err
+
+            # ③ 等链路变绿（出图服务冷启动加载模型要 1~2 分钟）
+            deadline = time.time() + 240
+            while time.time() < deadline:
+                ok, ups = _chain_healthz(timeout=6)
+                if ok:
+                    _log("info", "[链路自愈③] 链路已通 ✔")
+                    break
+                time.sleep(8)
+            if not ok:
+                _log("error", "[链路自愈③] 等了 4 分钟链路仍不通 → 请到仙宫云控制台看实例状态/日志")
+                return False, "heal timeout"
+
+    # ── 显存编排：按阶段决定谁在卡上 ─────────────────────────────
+    _VIDEO_KEYS = ("zone2", "t2v", "r2v", "vid_direct", "i2v", "full")
+    try:
+        if stage_key in _VIDEO_KEYS:
+            # 出图/视频要 15-17G：TTS 在卡上就停掉
+            if str(ups.get("tts_custom")) == "ok" or str(ups.get("tts_base")) == "ok":
+                _log("info", "[显存编排] 出图需要 ~17G，停掉 TTS 释放 7G（配音时会自动拉回）")
+                try:
+                    _xgc_ssh_run("bash /root/deploy/service_stop.sh tts >/dev/null 2>&1; echo stopped",
+                                 timeout=45)
+                    _log("info", "[显存编排] TTS 已停 ✔")
+                except Exception as e:
+                    _log("warn", "[显存编排] 停 TTS 失败（%s）→ 出图可能因显存不足 500" % str(e)[:80])
+            # 出图服务不在卡上则拉起（healthz 的上游状态有 ~15s 缓存延迟）
+            if str(ups.get("images")) != "ok":
+                _log("info", "[显存编排] 出图服务不在卡上 → SSH 拉起（加载约 2 分钟）")
+                _xgc_ssh_run("bash /root/deploy/service_start.sh images >/dev/null 2>&1; echo started",
+                             timeout=60)
+                deadline = time.time() + 240
+                while time.time() < deadline:
+                    ok2, ups2 = _chain_healthz(timeout=6)
+                    if str((ups2 or {}).get("images")) == "ok":
+                        _log("info", "[显存编排] 出图服务已就绪 ✔")
+                        break
+                    time.sleep(8)
+                else:
+                    _log("error", "[显存编排] 等了 4 分钟出图服务仍未就绪 → 请看盒上 /root/deploy/logs/images.log")
+                    return False, "images service not ready"
+        elif stage_key == "voice":
+            # TTS 要 ~7G：出图在卡上就停掉
+            if str(ups.get("images")) == "ok":
+                _log("info", "[显存编排] 配音需要 7G，停掉出图服务释放 17G（出图时会自动拉回）")
+                try:
+                    _xgc_ssh_run("bash /root/deploy/service_stop.sh images >/dev/null 2>&1; echo stopped",
+                                 timeout=60)
+                    _log("info", "[显存编排] 出图服务已停 ✔")
+                except Exception as e:
+                    _log("warn", "[显存编排] 停出图失败（%s）→ 配音可能因显存不足失败" % str(e)[:80])
+            if str(ups.get("tts_custom")) != "ok" and str(ups.get("tts_base")) != "ok":
+                _log("info", "[显存编排] TTS 不在卡上 → SSH 拉起（加载约 1 分钟）")
+                _xgc_ssh_run("bash /root/deploy/service_start.sh tts >/dev/null 2>&1; echo started",
+                             timeout=60)
+                deadline = time.time() + 180
+                while time.time() < deadline:
+                    ok2, ups2 = _chain_healthz(timeout=6)
+                    if str((ups2 or {}).get("tts_custom")) == "ok" or str((ups2 or {}).get("tts_base")) == "ok":
+                        _log("info", "[显存编排] TTS 已就绪 ✔")
+                        break
+                    time.sleep(8)
+                else:
+                    _log("error", "[显存编排] 等了 3 分钟 TTS 仍未就绪 → 配音会失败，可单独重跑配音")
+                    return False, "tts service not ready"
+    except WorkflowError:
+        raise
+    except Exception as e:
+        # 编排失败不拦跑批（旧机无 SSH 配置等情况），只记日志
+        _log("warn", "[显存编排] 跳过：%s" % str(e)[:120])
+
+    if ok:
+        return True, "healthz ok"
+    return True, "chain ok after heal"
 
 
 def _handle_run(self, body):

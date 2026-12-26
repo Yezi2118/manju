@@ -264,6 +264,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
      但把 state.shotsDirty 放进依赖会让轮询 useEffect 每编辑一次就重建定时器。
      用 ref 读最新值，依赖里只留 say，定时器全程稳定。 */
   const shotsDirtyRef = useRef(false);
+  /* ⭐ 上一次任务步数镜像 —— 逐镜实时回显用（step_results 增长 → 静默刷新分镜） */
+  const lastStepsRef = useRef(-1);
   /* ⭐ shots 的镜像 ref —— 轮询终止分支要判断「是不是 0 镜 → 有镜」，
      用 ref 读最新值以免把 shots 放进依赖。 */
   const shotsRef = useRef<Shot[]>([]);
@@ -513,6 +515,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const s = await api.getJob();
         if (stopped) return;
         dispatch({ type: 'snap', snap: s });
+        /* ⭐ 逐镜实时回显：每当 step_results 增长（一镜完成），静默刷新分镜 ——
+           用户「出一张图就能在对应分镜里看到」，不必等整批跑完。
+           ⚠️ 有未保存改动时不刷（reloadShots 内部会因 dirty 跳过，这里也跳过）。 */
+        const nSteps = (s.step_results || []).length;
+        if (nSteps !== lastStepsRef.current) {
+          lastStepsRef.current = nSteps;
+          if (!shotsDirtyRef.current) void reloadShots({ silent: true });
+        }
         const running = s.pipeline_state === 'running' || s.pipeline_state === 'starting';
         if (!running) {
           dispatch({ type: 'busy', busy: false });
