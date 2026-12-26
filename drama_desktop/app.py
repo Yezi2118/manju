@@ -6379,14 +6379,21 @@ def _run_zone2_qwen_image(self, shot):
     seed = _resolve_img_seed(params, slot)
     gen_mode = str(slot.get("gen_mode") or params.get("default_gen_mode") or "t2i").strip().lower() or "t2i"
     refs = _collect_qwen_ref_images(self, params, shot, slot)
+    # ⭐ 2026-12-26 盒上对照实测定论（用户提出参数/权重假设后验证）：
+    #    同一模型、同参数（12 步 / speed 档）：
+    #    · 纯文生图（无参考图）→ 完美跟文本：云海问剑台、发光符文、写实电影感全对；
+    #    · 带定妆/场景参考走 i2i 编辑 → 构图与风格被参考图整个锁死，
+    #      26 镜全画成同一间卧室 + 厚涂风（提示词只被当微调指令）。
+    #    ⇒ 出图默认**纯文生图**，参考图模式停用；角色一致性靠分镜提示词里
+    #      的详细人物描述（她约二十岁、瓷白肤色、乌黑长发半束高髻…）。
+    #    若未来要开链式，需用「指令式」编辑提示词（把场景改成…），另行设计。
     if refs and gen_mode == "t2i":
         with self.lock:
             self.pipeline_log.append({
-                "level": "warn",
-                "text": "auto_i2i_because_refs（Qwen-Image 2.1：有定妆/场景参考且 gen_mode=t2i → 走图生图，最多 %d 张）" % len(refs),
+                "level": "info",
+                "text": "文生图模式（实测：参考图编辑会锁死构图/风格，已停用自动 i2i）",
             })
-        gen_mode = "i2i"
-    if gen_mode != "i2i":
+    if refs:
         refs = []
     # ⭐ 链式基底修复（2026-12-26）：链式分镜的真义是「每镜从上一镜成图演化」。
     #    旧逻辑每镜都拿**同一张场景图**当基底 → 编辑模型死守场景构图，
