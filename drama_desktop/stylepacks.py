@@ -477,8 +477,8 @@ STYLE_PACKS: Dict[str, Dict[str, Any]] = {
                 "trigger": 'detailed face, realistic skin texture, soft studio light',
             },
         ],
-        "trigger": 'semi-realistic live-action comic, soft studio lighting, near-real skin texture, delicate realistic drama comic',
-        "negative": 'chibi, heavy cel flat, pixel art, ink silhouette only',
+        "trigger": 'semi-realistic photographic still, bright natural daylight, clean bright exposure, near-real skin texture, photorealistic drama still, sharp focus',
+        "negative": 'chibi, heavy cel flat, pixel art, ink silhouette only, painterly brush strokes, dark moody lighting',
         "ipadapter": {
             'model': 'ip-adapter-plus_sdxl_vit-h.safetensors',
             'clip_vision': 'CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors',

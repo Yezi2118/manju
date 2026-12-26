@@ -217,8 +217,9 @@ def build_openai_body(prompt, size=None, aspect=None, images=None, model=None, p
         "prompt": str(prompt or ""),
         "size": map_size_openai(size, aspect),
         "n": 1,
-        # turbo 档 12 步足够（服务端默认 40 步是精修档，约 38s/张 -> ~12s/张）
-        "num_inference_steps": 12,
+        # 12 步曾出「偏软微厚涂」观感（2026-12-26 用户反馈）；18 步细节更实，
+        # 单张 ~17s→~24s，26 镜可接受。
+        "num_inference_steps": 18,
     }
     refs = []
     for it in (images or []):
