@@ -26,6 +26,7 @@ import base64
 import binascii
 import faulthandler
 import asyncio
+import io
 from collections import deque
 import json
 import os
@@ -292,6 +293,10 @@ async def images_generate(request: Request):
                     blob = fr.content
             if blob:
                 item["b64_json"] = base64.b64encode(blob).decode()
+        # 响应瘦身：PNG→JPEG（SSH 隧道流量 -95%，防平台限流断连）
+        for item in (out.get("data") or []):
+            if isinstance(item, dict) and item.get("b64_json"):
+                item["b64_json"] = await asyncio.to_thread(_shrink_b64, item["b64_json"])
         _persist_handles(out)
         return JSONResponse(content=out, status_code=r.status_code)
     # i2i：桌面端发的是 data URI 数组 → SGLang 的编辑端点吃 multipart 文件
@@ -319,6 +324,9 @@ async def images_generate(request: Request):
     if r.status_code >= 400:
         raise HTTPException(status_code=r.status_code, detail=f"出图上游错误：{r.text[:400]}")
     out = r.json()
+    for item in (out.get("data") or []):
+        if isinstance(item, dict) and item.get("b64_json"):
+            item["b64_json"] = await asyncio.to_thread(_shrink_b64, item["b64_json"])
     _persist_handles(out)
     return JSONResponse(content=out)
 
@@ -339,6 +347,28 @@ def _persist_handles(out: dict) -> None:
             item["gateway_file"] = name
     except Exception:
         pass
+
+
+def _shrink_b64(b64: str, quality: int = 92) -> str:
+    """PNG b64 → JPEG b64（体积 ~7MB → ~300KB）。
+
+    ⭐ 为什么必须压：桌面经 SSH 隧道取图，26 镜 × 7MB 的持续大流量会把
+       仙宫云 SSH 网关打到限流（banner 报错、隧道反复断）——2026-12-26 实测。
+       JPEG q92 对出图/剪辑首帧足够；PIL 不可用时原样返回。
+    """
+    if not b64:
+        return b64
+    try:
+        from PIL import Image  # 延迟导入；images/gateway venv 通常都有
+        raw = base64.b64decode(b64)
+        im = Image.open(io.BytesIO(raw))
+        if im.mode not in ("RGB", "L"):
+            im = im.convert("RGB")
+        buf = io.BytesIO()
+        im.save(buf, "JPEG", quality=quality)
+        return base64.b64encode(buf.getvalue()).decode()
+    except Exception:
+        return b64
 
 
 def _first_frame_blob(image_uri: str) -> bytes:
