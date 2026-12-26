@@ -6388,6 +6388,55 @@ def _run_zone2_qwen_image(self, shot):
         gen_mode = "i2i"
     if gen_mode != "i2i":
         refs = []
+    # ⭐ 链式基底修复（2026-12-26）：链式分镜的真义是「每镜从上一镜成图演化」。
+    #    旧逻辑每镜都拿**同一张场景图**当基底 → 编辑模型死守场景构图，
+    #    26 镜全画成同一间卧室（提示词只被当微调指令）。
+    #    新逻辑：同场景且有上一镜成图 → 基底=上一镜成图（演化）；
+    #            换场景 → 基底=本镜场景图（新地点重开链）。
+    #    参考图顺序 = [基底] + [其余参考（定妆照等）]。
+    if gen_mode == "i2i" and refs:
+        try:
+            prev_shot = int(shot) - 1
+            cur_scene = str((slot or {}).get("ref_scene") or "").strip()
+            prev_scene = ""
+            try:
+                _m = storyboard.read_meta(csvp) or {}
+                prev_scene = str((_m.get(str(prev_shot)) or {}).get("ref_scene") or "").strip()
+            except Exception:
+                pass
+            prev_path = os.path.join(shots_dir, "镜%03d.png" % prev_shot)
+            base_img = None
+            if prev_shot >= 1 and cur_scene and prev_scene == cur_scene and os.path.isfile(prev_path):
+                base_img = prev_path
+                with self.lock:
+                    self.pipeline_log.append({
+                        "level": "info",
+                        "text": "链式基底=镜%03d.png（同场景接力演化）" % prev_shot,
+                    })
+            else:
+                # 换场景/首镜：基底=本镜绑定的场景图（refs 里已在）
+                for p in list(refs):
+                    if os.path.basename(p) == cur_scene:
+                        base_img = p
+                        refs.remove(p)
+                        refs.insert(0, p)
+                        break
+                if base_img:
+                    with self.lock:
+                        self.pipeline_log.append({
+                            "level": "info",
+                            "text": "链式基底=场景图 %s（换场景重开链）" % cur_scene,
+                        })
+            if base_img:
+                ap = os.path.normpath(base_img)
+                refs = [p for p in refs if os.path.normpath(p) != ap]
+                refs.insert(0, base_img)
+        except Exception as _chain_e:
+            with self.lock:
+                self.pipeline_log.append({
+                    "level": "warn",
+                    "text": "链式基底选择跳过：%s" % str(_chain_e)[:120],
+                })
     with self.lock:
         self.pipeline_log.append({
             "level": "info",
