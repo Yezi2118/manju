@@ -39,6 +39,22 @@ import {
 } from '../storyboardPromptIngest';
 import { PipelineStrip } from '../components/PipelineStrip';
 import { JobStageStrip } from '../components/JobStageStrip';
+
+/** 等当前任务跑完（后端一次只跑一个，批量多任务必须**等完成再发下一个**，
+ *  否则第二个 run 撞「已有任务在跑」直接失败——2026-12-26 实测）。
+ *  返回终态；stopped = 用户点了停止，批量应终止。 */
+async function waitJobDone(timeoutMs = 45 * 60_000): Promise<'done' | 'error' | 'stopped' | 'timeout'> {
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeoutMs) {
+    await new Promise((r) => setTimeout(r, 2000));
+    try {
+      const s = await api.getJob();
+      const st = s.pipeline_state;
+      if (st === 'done' || st === 'error' || st === 'stopped') return st;
+    } catch { /* 网络抖动：跳过这一拍 */ }
+  }
+  return 'timeout';
+}
 import { useRunner } from '../hooks/useRunner';
 import { ShotCard } from '../components/ShotCard';
 import { NtsPanel } from '../components/NtsPanel';
@@ -846,8 +862,9 @@ export function StoryboardPage() {
         }
         setAwaitShotPromptPreview(true);
         const ok = await run({ mode: 'stage', stage: 'zone1' }, { costShots: 0 });
-        if (!ok) setAwaitShotPromptPreview(false);
-        if (!ok) return;
+        if (!ok) { setAwaitShotPromptPreview(false); say('「剧本→分镜」启动失败，继续下一项', 'warn', 5000); continue; }
+        const fin1 = await waitJobDone();
+        if (fin1 === 'stopped') { say('任务已停止，批量终止', 'warn', 6000); return; }
         continue;
       }
       if (k === 'voice') {
@@ -861,7 +878,10 @@ export function StoryboardPage() {
           which = idxs; cost = idxs.length;
         }
         const ok = await run({ mode: 'stage', stage: 'voice', shots: which }, { costShots: cost });
-        if (!ok) return;
+        if (!ok) { say('「配音」启动失败，继续下一项', 'warn', 5000); continue; }
+        const finV = await waitJobDone();
+        if (finV === 'stopped') { say('任务已停止，批量终止', 'warn', 6000); return; }
+        if (finV === 'error') say('配音有失败项，继续批量下一项', 'warn', 5000);
         continue;
       }
       if (k === 'i2v') {
@@ -876,7 +896,10 @@ export function StoryboardPage() {
           which = idxs; cost = idxs.length;
         }
         const ok = await run({ mode: 'stage', stage: 'i2v', shots: which, params: contParams }, { costShots: cost });
-        if (!ok) return;
+        if (!ok) { say('「视频生成」启动失败，继续下一项', 'warn', 5000); continue; }
+        const finI = await waitJobDone();
+        if (finI === 'stopped') { say('任务已停止，批量终止', 'warn', 6000); return; }
+        if (finI === 'error') say('视频生成有失败项，继续批量下一项', 'warn', 5000);
         continue;
       }
       if (k === 't2i' || k === 'i2i') {
@@ -947,7 +970,10 @@ export function StoryboardPage() {
           { mode: 'stage', stage: 'zone2', shots: idxs },
           { costShots: idxs.length },
         );
-        if (!ok) return;
+        if (!ok) { say('「出图」启动失败，继续下一项', 'warn', 5000); continue; }
+        const finZ = await waitJobDone();
+        if (finZ === 'stopped') { say('任务已停止，批量终止', 'warn', 6000); return; }
+        if (finZ === 'error') say('出图有失败项，可用「只重试失败镜」补跑', 'warn', 6000);
       }
     }
   }, [busy, batchSel, makerBatchSel, skipMode, persistShots, run, say, shots, replaceShots, assetReady, expandAtsBeforeGen, ensureAssetRefs, settings, charFilesMerged, sceneFilesMerged, showContinuity, retryFailed]);

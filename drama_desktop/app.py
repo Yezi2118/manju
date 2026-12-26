@@ -4195,13 +4195,40 @@ class App(object):
                         shots_all.append(n_)
                 if not shots_all:
                     raise WorkflowError("没有带台词的镜可配音（先拆镜并填台词）")
+                # ⭐ 逐镜容错：一镜 TTS 失败（隧道抖动/上游瞬断）不再炸掉整步——
+                #    整步一炸会按「全局阶段失败」中止批量，后面的出图全不跑。
+                #    失败镜记日志；「跳过已执行」重跑时会自动补（按 has_voice 判）。
+                ok_n = 0
+                bad: list[str] = []
                 for n_ in shots_all:
-                    path_ = _run_voice_qwen3(self, n_)
+                    try:
+                        path_ = _run_voice_qwen3(self, n_)
+                    except Exception as e_:
+                        bad.append("镜%s" % n_)
+                        with self.lock:
+                            self.pipeline_log.append({
+                                "level": "error",
+                                "text": "✗ 第 %s 镜配音失败：%s（其余镜继续；重跑批量会自动补这镜）"
+                                        % (n_, str(e_)[:150]),
+                            })
+                        continue
+                    ok_n += 1
                     with self.lock:
                         self.pipeline_log.append({
                             "level": "ok",
                             "text": "第 %s 镜已 Qwen3-TTS 配音：%s"
                                     % (n_, os.path.basename(path_)),
+                        })
+                if len(bad) >= len(shots_all):
+                    raise WorkflowError(
+                        "配音全部失败（%s）：链路可能断了，先跑一次别的阶段让自愈修链路"
+                        % "、".join(bad[:6]))
+                if bad:
+                    with self.lock:
+                        self.pipeline_log.append({
+                            "level": "warn",
+                            "text": "配音完成 %d/%d，失败：%s —— 重跑批量（跳过已执行）会自动补这 %d 镜"
+                                    % (ok_n, len(shots_all), "、".join(bad[:8]), len(bad)),
                         })
                 return
             self.job = None
